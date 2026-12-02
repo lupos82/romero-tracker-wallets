@@ -1,0 +1,26 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function valid() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['wallets','settings','revision','updatedAt'])
+        && d.keys().hasOnly(['wallets','settings','revision','updatedAt'])
+        && d.wallets is string && d.wallets.size() <= 180000
+        && d.settings is string && d.settings.size() <= 1000
+        && d.revision is int && d.revision > 0
+        && d.updatedAt == request.time;
+    }
+    match /portfolios/{uid} {
+      allow get: if owner(uid);
+      allow list: if false;
+      allow create: if owner(uid) && valid() && request.resource.data.revision == 1;
+      allow update: if owner(uid) && valid() && request.resource.data.revision == resource.data.revision + 1;
+      // Reset is an empty wallet list with a new revision, not a document deletion.
+      allow delete: if false;
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
