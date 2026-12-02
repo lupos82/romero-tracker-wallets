@@ -1,12 +1,13 @@
 {
   "name": "romero-tracker-wallets",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:pages": "npm run build && node scripts/prepare-pages.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist-mono": "^5.3.0",
