@@ -1,17 +1,17 @@
 /**
- * Almacenamiento local del navegador (localStorage). Nada se envía a ningún servidor propio:
- * la aplicación no tiene servidor.
+ * Almacenamiento local en modo invitado; memoria aislada y sincronización opcional de
+ * wallets/preferencias con Firebase en modo cuenta.
  */
 const P = 'rtw:'
 
 export function load<T>(key: string, fallback: T): T {
-  try { const v = localStorage.getItem(P + key); return v ? (JSON.parse(v) as T) : fallback } catch { return fallback }
+  try { const v = window.RTWAccount ? window.RTWAccount.getItem(key) : localStorage.getItem(P + key); return v ? (JSON.parse(v) as T) : fallback } catch { return fallback }
 }
 export function save(key: string, value: unknown) {
-  try { localStorage.setItem(P + key, JSON.stringify(value)) } catch { /* almacenamiento lleno o bloqueado: se sigue funcionando en memoria */ }
+  try { const data = JSON.stringify(value); if (window.RTWAccount) window.RTWAccount.setItem(key, data); else localStorage.setItem(P + key, data) } catch { /* almacenamiento lleno o bloqueado: se sigue funcionando en memoria */ }
 }
 export function wipeAll() {
-  try { Object.keys(localStorage).filter(k => k.startsWith(P)).forEach(k => localStorage.removeItem(k)) } catch { /* nada */ }
+  try { if (window.RTWAccount) window.RTWAccount.clear(); else Object.keys(localStorage).filter(k => k.startsWith(P)).forEach(k => localStorage.removeItem(k)) } catch { /* nada */ }
 }
 
 /** Caché persistente por espacio de nombres (metadatos de tokens, precios históricos, tipos de cambio). */

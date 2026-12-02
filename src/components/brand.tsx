@@ -1,3 +1,4 @@
+import romeroMark from '../assets/romero-mark.webp'
 import { ArrowDownLeft, ArrowUpRight, ExternalLink, ShieldCheck } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { CHAINS, type ChainId } from '../lib/chains'
@@ -6,24 +7,15 @@ import type { AssetInfo } from '../lib/portfolio'
 import { KIND_LABEL, useApp, type WalletKind } from '../lib/store'
 import { cn, CopyButton } from './ui'
 
-/** Logotipo de Romero Tracker Wallets: moneda con una línea de seguimiento ascendente. */
-export function LogoMark({ size = 32 }: { size?: number }) {
-  return (
-    <svg viewBox="0 0 32 32" width={size} height={size} className="shrink-0" aria-hidden>
-      <defs><linearGradient id="rtw-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="rgb(var(--primary))" /><stop offset="1" stopColor="rgb(var(--navy))" /></linearGradient></defs>
-      <rect width="32" height="32" rx="9" fill="url(#rtw-g)" />
-      <circle cx="16" cy="16" r="9.2" fill="none" stroke="white" strokeOpacity=".35" strokeWidth="1.6" />
-      <path d="M16 6.8a9.2 9.2 0 0 1 9.2 9.2" fill="none" stroke="white" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M9.6 19.2l3.6-3.6 2.8 2.6 5.6-6" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="21.6" cy="12.2" r="1.7" fill="white" />
-    </svg>
-  )
+/** Escudo original proporcionado por el titular del proyecto, adaptado a fondo transparente. */
+export function LogoMark({ size = 52 }: { size?: number }) {
+  return <img src={romeroMark} width={size} height={size} className="shrink-0" style={{ objectFit: 'contain' }} alt="" aria-hidden />
 }
 export function Logo({ compact }: { compact?: boolean }) {
   return (
-    <div className="flex items-center gap-2.5">
-      <LogoMark />
-      {!compact && <div className="leading-tight"><div className="text-[15px] font-semibold tracking-tight">Romero</div><div className="text-[11.5px] text-muted">Tracker Wallets</div></div>}
+    <div className="flex items-center gap-2.5" aria-label="Romero’s Tracker Wallets" title="Romero’s Tracker Wallets">
+      <LogoMark size={compact ? 36 : 52} />
+      {!compact && <div className="leading-tight"><div className="text-[15px] font-semibold tracking-tight">Romero’s</div><div className="text-[11.5px] text-muted">Tracker Wallets</div></div>}
     </div>
   )
 }

@@ -4,7 +4,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ===== Romero Tracker Wallets · tokens de diseño =====
+/* ===== Romero’s Tracker Wallets · tokens de diseño =====
    Paleta azul (#2E75B6 / #1F4E79). */
 :root {
   --bg: 245 247 251; --sidebar: 255 255 255; --surface: 255 255 255; --raised: 240 243 248;
