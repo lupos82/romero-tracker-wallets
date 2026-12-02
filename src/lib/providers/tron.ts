@@ -1,0 +1,84 @@
+import { fetchJson, fromRaw, isZero, postJson } from './http'
+import { cacheGet, cacheSet } from '../storage'
+import { currentPrices } from '../prices'
+import type { ChainSource, Holding, Move } from './types'
+
+/** Tron vía TronGrid (API pública, sin clave; límite gratuito por IP). */
+const TG = 'https://api.trongrid.io'
+const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+
+async function sha256(b: Uint8Array) { return new Uint8Array(await crypto.subtle.digest('SHA-256', b as BufferSource)) }
+/** Convierte una dirección hexadecimal de Tron (41…) al formato habitual T… */
+export async function hexToBase58(hex: string): Promise<string> {
+  if (!hex) return ''
+  const h = hex.startsWith('0x') ? '41' + hex.slice(2) : hex
+  const bytes = new Uint8Array(h.match(/../g)!.map(x => parseInt(x, 16)))
+  const check = (await sha256(await sha256(bytes))).slice(0, 4)
+  const all = new Uint8Array([...bytes, ...check])
+  let n = BigInt('0x' + [...all].map(b => b.toString(16).padStart(2, '0')).join(''))
+  let s = ''
+  while (n > 0n) { s = B58[Number(n % 58n)] + s; n /= 58n }
+  for (const b of all) { if (b === 0) s = '1' + s; else break }
+  return s
+}
+
+interface Meta { symbol: string; name: string; decimals: number }
+async function tokenMeta(contract: string, owner: string): Promise<Meta> {
+  const key = `tron:${contract}`
+  const hit = cacheGet<Meta>('meta', key)
+  if (hit) return hit
+  const call = (fn: string) => postJson<any>(`${TG}/wallet/triggerconstantcontract`, { owner_address: owner, contract_address: contract, function_selector: fn, visible: true }).then(r => r?.constant_result?.[0] ?? '')
+  const str = (hex: string) => { if (hex.length < 128) return ''; const len = parseInt(hex.slice(64, 128), 16); try { return decodeURIComponent(hex.slice(128, 128 + len * 2).replace(/../g, '%$&')) } catch { return '' } }
+  const d = await call('decimals()'); const s = await call('symbol()')
+  if (!d) throw new Error('no_meta')
+  const meta = { decimals: parseInt(d, 16), symbol: str(s) || '?', name: str(s) || 'Token' }
+  cacheSet('meta', key, meta)
+  return meta
+}
+
+export const tron: ChainSource = {
+  async balances(address) {
+    const r = await fetchJson<any>(`${TG}/v1/accounts/${address}`)
+    const acc = r?.data?.[0]
+    if (!acc) return [] // cuenta sin activar: saldo realmente vacío
+    const out: Holding[] = []
+    const trx = fromRaw(acc.balance ?? 0, 6)
+    if (!isZero(trx)) out.push({ chain: 'tron', contract: null, symbol: 'TRX', name: 'Tron', decimals: 6, amount: trx })
+    const entries = (acc.trc20 ?? []).map((e: Record<string, string>) => Object.entries(e)[0] as [string, string]).filter(([, raw]: [string, string]) => raw && raw !== '0')
+    // Datos de cada token: primero DefiLlama (una sola consulta); para tokens desconocidos, el propio contrato (máx. 15).
+    let known: Record<string, { symbol?: string; decimals?: number }> = {}
+    try { known = await currentPrices(entries.map(([c]: [string, string]) => `tron:${c}`)) } catch { /* se consulta el contrato */ }
+    let lookups = 0
+    for (const [contract, raw] of entries) {
+      const k = known[`tron:${contract}`]
+      let m: Meta | undefined = k?.decimals != null ? { decimals: k.decimals, symbol: k.symbol ?? '?', name: k.symbol ?? 'Token' } : cacheGet<Meta>('meta', `tron:${contract}`)
+      if (!m && lookups < 8) { lookups++; try { m = await tokenMeta(contract, address) } catch { /* sin datos */ } }
+      if (!m) continue // token sin precio ni datos legibles (casi siempre spam): no se muestra cantidad inventada
+      out.push({ chain: 'tron', contract, symbol: m.symbol, name: m.name, decimals: m.decimals, amount: fromRaw(raw, m.decimals) })
+    }
+    return out
+  },
+  async moves(address, cursor) {
+    const c = (cursor as { tt: string | null | undefined; tx: string | null | undefined } | null) ?? { tt: undefined, tx: undefined }
+    const q = (fp?: string | null) => (fp ? `&fingerprint=${encodeURIComponent(fp)}` : '')
+    // Una consulta detrás de otra: TronGrid limita mucho las consultas simultáneas sin clave.
+    const tt = c.tt !== null ? await fetchJson<any>(`${TG}/v1/accounts/${address}/transactions/trc20?limit=50&only_confirmed=true${q(c.tt)}`) : null
+    const tx = c.tx !== null ? await fetchJson<any>(`${TG}/v1/accounts/${address}/transactions?limit=50&only_confirmed=true${q(c.tx)}`) : null
+    const moves: Move[] = []
+    for (const it of tt?.data ?? []) {
+      if (it.from !== address && it.to !== address) continue
+      const ti = it.token_info ?? {}; const dec = Number(ti.decimals ?? 6)
+      moves.push({ id: `tron:${it.transaction_id}:${ti.address}:${it.from}:${it.to}:${it.value}`, chain: 'tron', address, hash: it.transaction_id, ts: it.block_timestamp, dir: it.to === address ? 'in' : 'out', contract: ti.address ?? null, symbol: ti.symbol || '?', name: ti.name || ti.symbol || 'Token', decimals: dec, amount: fromRaw(it.value ?? '0', dec), from: it.from, to: it.to, status: 'ok' })
+    }
+    for (const it of tx?.data ?? []) {
+      const ct = it.raw_data?.contract?.[0]
+      if (ct?.type !== 'TransferContract') continue
+      const v = ct.parameter?.value ?? {}
+      const [from, to] = await Promise.all([hexToBase58(v.owner_address), hexToBase58(v.to_address)])
+      if (from !== address && to !== address) continue
+      moves.push({ id: `tron:${it.txID}:native`, chain: 'tron', address, hash: it.txID, ts: it.block_timestamp ?? it.raw_data?.timestamp, dir: to === address ? 'in' : 'out', contract: null, symbol: 'TRX', name: 'Tron', decimals: 6, amount: fromRaw(v.amount ?? 0, 6), from, to, status: it.ret?.[0]?.contractRet && it.ret[0].contractRet !== 'SUCCESS' ? 'failed' : 'ok' })
+    }
+    const next = { tt: c.tt === null ? null : tt?.meta?.fingerprint ?? null, tx: c.tx === null ? null : tx?.meta?.fingerprint ?? null }
+    return { moves, cursor: next.tt || next.tx ? next : null }
+  },
+}

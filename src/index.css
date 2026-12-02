@@ -1,0 +1,37 @@
+@font-face { font-family: 'Inter Variable'; font-style: normal; font-display: swap; font-weight: 100 900; src: url('../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2-variations'); }
+@font-face { font-family: 'Geist Mono Variable'; font-style: normal; font-display: swap; font-weight: 100 900; src: url('../node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2') format('woff2-variations'); }
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ===== Romero Tracker Wallets · tokens de diseño =====
+   Paleta azul (#2E75B6 / #1F4E79). */
+:root {
+  --bg: 245 247 251; --sidebar: 255 255 255; --surface: 255 255 255; --raised: 240 243 248;
+  --line: 226 231 239; --line-strong: 205 212 224;
+  --fg: 12 22 38; --muted: 88 100 120; --faint: 136 147 166;
+  --primary: 46 117 182; --primary-fg: 255 255 255; --violet: 109 91 232; --teal: 14 159 142;
+  --navy: 31 78 121;
+  --in: 22 150 86; --out: 214 48 72; --internal: 46 117 182; --swap: 109 91 232; --pending: 200 120 10; --neutral: 113 122 140;
+  --shadow: 15 23 42;
+  color-scheme: light;
+}
+.dark {
+  --bg: 8 13 24; --sidebar: 10 16 29; --surface: 15 22 38; --raised: 22 31 51;
+  --line: 32 43 66; --line-strong: 46 59 88;
+  --fg: 236 241 248; --muted: 150 162 184; --faint: 100 113 138;
+  --primary: 86 156 230; --primary-fg: 255 255 255; --violet: 150 132 255; --teal: 45 212 191;
+  --navy: 23 58 98;
+  --in: 61 214 140; --out: 255 112 128; --internal: 96 160 240; --swap: 160 140 255; --pending: 251 191 36; --neutral: 125 135 156;
+  --shadow: 0 0 0;
+  color-scheme: dark;
+}
+html, body, #root { height: 100%; }
+body { @apply bg-bg text-fg font-sans antialiased; font-feature-settings: "cv11", "ss01", "ss03"; }
+.tnum { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1, "cv11"; }
+::selection { background: rgb(var(--primary) / .25); }
+* { scrollbar-width: thin; scrollbar-color: rgb(var(--line-strong)) transparent; }
+.focus-ring { @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60; }
+.hero-card { background: radial-gradient(120% 140% at 0% 0%, rgb(var(--primary) / .95) 0%, rgb(var(--navy)) 55%, rgb(12 28 52) 100%); }
+.recharts-wrapper *:focus { outline: none; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
