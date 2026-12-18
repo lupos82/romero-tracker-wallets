@@ -36,7 +36,7 @@ jobs:
           python-version: '3.12'
       - name: Instalar Playwright
         run: pip install playwright==1.*
-      - name: Pruebas automáticas (sin red real: APIs y Firebase simulados)
+      - name: "Pruebas automáticas (sin red real; APIs y Firebase simulados)"
         run: |
           (cd dist && python -m http.server 8765 --bind 127.0.0.1 &) 
           sleep 1
