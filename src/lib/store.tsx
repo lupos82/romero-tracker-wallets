@@ -144,17 +144,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         const holdings = await SOURCES[chain].balances(address)
         ok++
-        setSnaps(s => { const n = { ...s, [key]: { holdings, updatedAt: Date.now(), error: null } }; R.current.snaps = n; return n })
+        { const n = { ...R.current.snaps, [key]: { holdings, updatedAt: Date.now(), error: null } }; R.current.snaps = n; setSnaps(n) }
       } catch (e) {
         fail++
-        setSnaps(s => { const prev = s[key]; const n = { ...s, [key]: { holdings: prev?.holdings ?? null, updatedAt: prev?.updatedAt ?? null, error: errText(e) } }; R.current.snaps = n; return n })
+        { const prev = R.current.snaps[key]; const n = { ...R.current.snaps, [key]: { holdings: prev?.holdings ?? null, updatedAt: prev?.updatedAt ?? null, error: errText(e) } }; R.current.snaps = n; setSnaps(n) }
       } finally { mark([key], false) }
     })
     return { ok, fail }
   }, [])
 
   const mergeMoves = (key: string, moves: Move[], cursor: unknown | null, first: boolean, historyFrom?: number) => {
-    setMsrc(s => {
+    {
+      const s = R.current.msrc
       const prev = s[key]
       const map = new Map((prev?.moves ?? []).map(m => [m.id, m]))
       moves.forEach(m => map.set(m.id, m))
@@ -162,14 +163,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // En la primera página se conserva el cursor de páginas antiguas ya cargadas.
       const keepCursor = first && prev?.loadedAt
       const next: MoveSource = { moves: merged, cursor: keepCursor ? prev.cursor : cursor, done: keepCursor ? prev.done : cursor == null, error: null, loadedAt: Date.now(), historyFrom: historyFrom ?? prev?.historyFrom }
-      const n = { ...s, [key]: next }; R.current.msrc = n; return n
-    })
+      const n = { ...s, [key]: next }; R.current.msrc = n; setMsrc(n)
+    }
   }
   const fetchFirstMoves = useCallback(async (list: { key: string; chain: ChainId; address: string }[]) => {
     const hl = list.filter(x => CHAINS[x.chain].history && SOURCES[x.chain].moves)
     await pool(hl, 3, async ({ key, chain, address }) => {
       try { const p = await SOURCES[chain].moves!(address, null); mergeMoves(key, p.moves, p.cursor, true, p.historyFrom) }
-      catch (e) { setMsrc(s => { const prev = s[key]; const n = { ...s, [key]: { moves: prev?.moves ?? [], cursor: prev?.cursor ?? null, done: prev?.done ?? false, error: errText(e), loadedAt: prev?.loadedAt ?? null } }; R.current.msrc = n; return n }) }
+      catch (e) { const s = R.current.msrc; const prev = s[key]; const n = { ...s, [key]: { moves: prev?.moves ?? [], cursor: prev?.cursor ?? null, done: prev?.done ?? false, error: errText(e), loadedAt: prev?.loadedAt ?? null, historyFrom: prev?.historyFrom } }; R.current.msrc = n; setMsrc(n) }
     })
   }, [])
 
@@ -210,8 +211,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const n = R.current.wallets.map(w => (w.id === walletId ? { ...w, addresses: [...w.addresses, a] } : w)); R.current.wallets = n; setWallets(n)
     await syncList(a.chains.map(c => ({ key: srcKey(c, a.address), chain: c, address: a.address })))
   }, [syncList])
-  const renameWallet = useCallback((id: string, name: string) => setWallets(ws => ws.map(w => (w.id === id ? { ...w, name: name.trim() || w.name } : w))), [])
-  const removeWallet = useCallback((id: string) => setWallets(ws => ws.filter(w => w.id !== id)), [])
+  const renameWallet = useCallback((id: string, name: string) => { const n = R.current.wallets.map(w => (w.id === id ? { ...w, name: name.trim() || w.name } : w)); R.current.wallets = n; setWallets(n) }, [])
+  const removeWallet = useCallback((id: string) => { const n = R.current.wallets.filter(w => w.id !== id); R.current.wallets = n; setWallets(n) }, [])
   const removeAddress = useCallback((id: string, address: string) => setWallets(ws => ws.map(w => (w.id === id ? { ...w, addresses: w.addresses.filter(a => a.address !== address) } : w)).filter(w => w.addresses.length)), [])
 
   const loadPage = useCallback(async (walletId?: string) => {
@@ -222,7 +223,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!s?.loadedAt) { try { const p = await SOURCES[chain].moves!(address, null); mergeMoves(key, p.moves, p.cursor, true, p.historyFrom); if (p.cursor) more++ } catch { /* se reintenta luego */ } return }
       if (s.done || s.cursor == null) return
       try { const p = await SOURCES[chain].moves!(address, s.cursor); mergeMoves(key, p.moves, p.cursor, false); if (p.cursor) more++ }
-      catch (e) { setMsrc(x => ({ ...x, [key]: { ...x[key], error: errText(e) } })) }
+      catch (e) { const n = { ...R.current.msrc, [key]: { ...R.current.msrc[key], error: errText(e) } }; R.current.msrc = n; setMsrc(n) }
     })
     return more
   }, [])

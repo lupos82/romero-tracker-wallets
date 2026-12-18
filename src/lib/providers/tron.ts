@@ -36,11 +36,45 @@ async function tokenMeta(contract: string, owner: string): Promise<Meta> {
   return meta
 }
 
+/** Convierte una dirección T… al formato hexadecimal de 20 bytes que usan los contratos. */
+async function base58ToHex20(addr: string): Promise<string> {
+  let n = 0n
+  for (const ch of addr) { const i = B58.indexOf(ch); if (i < 0) throw new Error('bad_address'); n = n * 58n + BigInt(i) }
+  const hex = n.toString(16).padStart(50, '0') // 25 bytes: 41 + 20 bytes + 4 de control
+  return hex.slice(2, 42)
+}
+
+/**
+ * Cuenta sin activar (recibió tokens pero nunca TRX): TronGrid no devuelve sus datos,
+ * así que se pregunta directamente a cada contrato: los oficiales y los vistos en sus movimientos.
+ */
+async function balancesOfInactive(address: string): Promise<Holding[]> {
+  const official = ['TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', 'TEkxiTehnzSmSe2XqrBj4w32RUN966rdz8', 'TXDk8mbtRbXeYuMNS83CfKPaYYT8XWv9Hz']
+  let seen: { address: string; symbol?: string; decimals?: number; name?: string }[] = []
+  try {
+    const r = await fetchJson<any>(`${TG}/v1/accounts/${address}/transactions/trc20?limit=50&only_confirmed=true`)
+    seen = (r?.data ?? []).map((t: any) => t.token_info).filter((t: any) => t?.address)
+  } catch { /* se usan los oficiales */ }
+  const contracts = [...new Set([...official, ...seen.map(t => t.address)])].slice(0, 12)
+  const param = (await base58ToHex20(address)).padStart(64, '0')
+  const out: Holding[] = []
+  for (const c of contracts) {
+    const r = await postJson<any>(`${TG}/wallet/triggerconstantcontract`, { owner_address: address, contract_address: c, function_selector: 'balanceOf(address)', parameter: param, visible: true })
+    const hex = r?.constant_result?.[0]
+    if (!hex || /^0*$/.test(hex)) continue
+    const info = seen.find(t => t.address === c)
+    let m: Meta | undefined = info?.decimals != null ? { decimals: Number(info.decimals), symbol: info.symbol || '?', name: info.name || info.symbol || 'Token' } : undefined
+    if (!m) { try { m = await tokenMeta(c, address) } catch { continue } }
+    out.push({ chain: 'tron', contract: c, symbol: m.symbol, name: m.name, decimals: m.decimals, amount: fromRaw(BigInt('0x' + hex), m.decimals) })
+  }
+  return out
+}
+
 export const tron: ChainSource = {
   async balances(address) {
     const r = await fetchJson<any>(`${TG}/v1/accounts/${address}`)
     const acc = r?.data?.[0]
-    if (!acc) return [] // cuenta sin activar: saldo realmente vacío
+    if (!acc) return balancesOfInactive(address) // cuenta sin activar: se consulta a los contratos
     const out: Holding[] = []
     const trx = fromRaw(acc.balance ?? 0, 6)
     if (!isZero(trx)) out.push({ chain: 'tron', contract: null, symbol: 'TRX', name: 'Tron', decimals: 6, amount: trx })
