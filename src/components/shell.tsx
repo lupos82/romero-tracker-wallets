@@ -12,14 +12,16 @@ export const NAV = [
   { to: '/configuracion', key: 'settings' as const, icon: Settings },
 ]
 
+const navFor = (shared: boolean) => (shared ? NAV.filter(n => n.key !== 'settings') : NAV)
+
 function Sidebar() {
-  const { route, go, t, L } = useApp()
+  const { route, go, t, L, shared } = useApp()
   return (
     <aside className="hidden w-[248px] shrink-0 flex-col border-r border-line bg-sidebar lg:flex">
       <div className="px-5 pb-4 pt-5"><Logo /></div>
-      <div className="px-4"><Button variant="primary" size="lg" className="h-12 w-full rounded-xl text-[15px]" onClick={() => go('/wallets?modal=add')}><Plus className="h-5 w-5" />{t.add}</Button></div>
+      {!shared && <div className="px-4"><Button variant="primary" size="lg" className="h-12 w-full rounded-xl text-[15px]" onClick={() => go('/wallets?modal=add')}><Plus className="h-5 w-5" />{t.add}</Button></div>}
       <nav className="mt-5 flex-1 space-y-1 px-3">
-        {NAV.map(n => {
+        {navFor(shared).map(n => {
           const active = route.path.startsWith(n.to)
           const Icon = n.icon
           return (
@@ -52,10 +54,10 @@ function Topbar() {
 }
 
 function BottomNav() {
-  const { route, go, t } = useApp()
+  const { route, go, t, shared } = useApp()
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-      {NAV.map(n => {
+    <nav className={cn('fixed inset-x-0 bottom-0 z-30 grid border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden', shared ? 'grid-cols-4' : 'grid-cols-5')}>
+      {navFor(shared).map(n => {
         const active = route.path.startsWith(n.to); const Icon = n.icon
         return <button key={n.to} onClick={() => go(n.to)} className={cn('flex min-w-0 flex-col items-center gap-1 px-0.5 pb-2 pt-2.5 text-[10.5px] font-medium', active ? 'text-primary' : 'text-muted')}><Icon className="h-[22px] w-[22px]" /><span className="w-full truncate text-center">{n.key === 'settings' ? t.settingsShort : t[n.key]}</span></button>
       })}
@@ -77,9 +79,21 @@ function Toasts() {
   )
 }
 
+function SharedBanner() {
+  const { shared, L } = useApp()
+  if (!shared) return null
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-pending/15 px-4 py-2 text-center text-[13px]">
+      <span><b>{L('Vista compartida de solo lectura.', 'Shared read-only view.')}</b> {L('No se guarda nada en este dispositivo ni en tu cuenta.', 'Nothing is saved on this device or in your account.')}</span>
+      <button className="font-semibold text-primary" onClick={() => { window.location.hash = '#/inicio'; window.location.reload() }}>{L('Salir y ver mis wallets', 'Exit and see my wallets')}</button>
+    </div>
+  )
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-full flex-col">
+      <SharedBanner />
       <div className="flex min-h-0 flex-1">
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col">

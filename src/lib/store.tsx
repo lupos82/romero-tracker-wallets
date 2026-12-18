@@ -4,13 +4,15 @@ import { setEurRate, setFormatLang, type Currency } from './format'
 import { currentPrices, eurPerUsdNow, eurPerUsdOn, fxDay, histKey, historicalPrices, llamaId, MIN_CONFIDENCE, type Price } from './prices'
 import { SOURCES, type Holding, type Move } from './providers'
 import { load, save, wipeAll } from './storage'
+import { readShared } from './share'
 
 export type Lang = 'es' | 'en'
 export type WalletKind = 'ledger' | 'trezor' | 'metamask' | 'trust' | 'phantom' | 'exchange' | 'other'
 export const KIND_LABEL: Record<WalletKind, string> = { ledger: 'Ledger', trezor: 'Trezor', metamask: 'MetaMask', trust: 'Trust Wallet', phantom: 'Phantom', exchange: 'Exchange', other: 'Otra' }
 
 export interface WalletAddress { address: string; family: Family; chains: ChainId[] }
-export interface Wallet { id: string; name: string; kind: WalletKind; addresses: WalletAddress[]; createdAt: number }
+/** notes: comentarios de los movimientos (clave = id del movimiento), p. ej. «Pago de factura 123». */
+export interface Wallet { id: string; name: string; kind: WalletKind; addresses: WalletAddress[]; createdAt: number; notes?: Record<string, string> }
 /** holdings = null → nunca se ha podido consultar (no se muestra como saldo cero). */
 export interface Snapshot { holdings: Holding[] | null; updatedAt: number | null; error: string | null }
 export interface MoveSource { moves: Move[]; cursor: unknown | null; done: boolean; error: string | null; loadedAt: number | null; historyFrom?: number }
@@ -21,6 +23,13 @@ interface Settings { theme: 'dark' | 'light'; currency: Currency; lang: Lang; hi
 export const srcKey = (chain: ChainId, address: string) => `${chain}|${address}`
 export const sourcesOf = (ws: Wallet[]) => ws.flatMap(w => w.addresses.flatMap(a => a.chains.map(c => ({ key: srcKey(c, a.address), chain: c, address: a.address, walletId: w.id }))))
 export const assetKey = (chain: ChainId, contract: string | null) => `${chain}:${contract ?? 'native'}`
+
+function cleanNotes(v: unknown): Record<string, string> | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined
+  const out: Record<string, string> = {}
+  for (const [k, t] of Object.entries(v as Record<string, unknown>).slice(0, 2000)) if (typeof t === 'string' && t.trim() && k.length <= 200) out[k] = t.trim().slice(0, 200)
+  return Object.keys(out).length ? out : undefined
+}
 
 export function parseHash() {
   const h = window.location.hash.replace(/^#/, '') || '/inicio'
@@ -38,6 +47,8 @@ const COOLDOWN_S = 60
 const MAX_MOVES_PER_SOURCE = 3000
 
 interface Ctx extends Settings {
+  /** true = vista compartida de solo lectura (no se puede editar ni se guarda nada). */
+  shared: boolean
   setTheme: (t: 'dark' | 'light') => void; setCurrency: (c: Currency) => void; setLang: (l: Lang) => void
   setHideSmall: (b: boolean) => void; setHideSpam: (b: boolean) => void; setNotice: (b: boolean) => void
   t: typeof T.es; L: (es: string, en: string) => string
@@ -49,6 +60,7 @@ interface Ctx extends Settings {
   refresh: () => void; refreshWallet: (id: string) => Promise<void>
   addWallet: (name: string, kind: WalletKind, a: WalletAddress) => Promise<string>
   addAddress: (walletId: string, a: WalletAddress) => Promise<void>
+  setNote: (walletId: string, moveId: string, text: string) => void
   renameWallet: (id: string, name: string) => void; removeWallet: (id: string) => void; removeAddress: (id: string, address: string) => void
   loadMoreMoves: (walletId?: string) => Promise<void>; loadAllMoves: (walletId?: string, onProgress?: (n: number) => void) => Promise<void>
   priceOf: (chain: ChainId, contract: string | null) => number | null
@@ -66,18 +78,20 @@ async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>) {
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const init = parseHash()
+  // Vista compartida de solo lectura: las wallets vienen en el enlace y no se guarda nada.
+  const [shared] = useState<Wallet[] | null>(() => readShared(window.location.hash))
   const saved = load<Partial<Settings>>('settings', {})
   const [settings, setSettings] = useState<Settings>({ theme: (init.params.get('theme') as 'light') || saved.theme || (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'), currency: saved.currency ?? 'EUR', lang: saved.lang ?? (navigator.language?.startsWith('es') ? 'es' : navigator.language ? 'en' : 'es'), hideSmall: saved.hideSmall ?? true, hideSpam: saved.hideSpam ?? true, notice: saved.notice ?? true })
   const set = <K extends keyof Settings>(k: K) => (v: Settings[K]) => setSettings(s => ({ ...s, [k]: v }))
   const [route, setRoute] = useState(init)
   const [toasts, setToasts] = useState<Toast[]>([])
-  const [wallets, setWallets] = useState<Wallet[]>(() => load('wallets', []))
-  const [snaps, setSnaps] = useState<Record<string, Snapshot>>(() => load('snaps', {}))
-  const [msrc, setMsrc] = useState<Record<string, MoveSource>>(() => load('moves', {}))
+  const [wallets, setWallets] = useState<Wallet[]>(() => shared ?? load('wallets', []))
+  const [snaps, setSnaps] = useState<Record<string, Snapshot>>(() => (shared ? {} : load('snaps', {})))
+  const [msrc, setMsrc] = useState<Record<string, MoveSource>>(() => (shared ? {} : load('moves', {})))
   const [prices, setPrices] = useState<Record<string, Price>>(() => load('prices', {}))
   const [fx, setFx] = useState<{ rate: number; date: string } | null>(() => load('fx', null))
-  const [hist, setHist] = useState<Record<string, HistValue>>(() => load('histv', {}))
-  const [lastRefresh, setLastRefresh] = useState<number | null>(() => load('lastRefresh', null))
+  const [hist, setHist] = useState<Record<string, HistValue>>(() => (shared ? {} : load('histv', {})))
+  const [lastRefresh, setLastRefresh] = useState<number | null>(() => (shared ? null : load('lastRefresh', null)))
   const [busy, setBusy] = useState<Set<string>>(new Set())
   const [refreshing, setRefreshing] = useState(false)
   const [loadingMoves, setLoadingMoves] = useState(false)
@@ -89,15 +103,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const R = useRef({ wallets, snaps, msrc, prices, fx, hist })
   R.current = { wallets, snaps, msrc, prices, fx, hist }
 
-  useEffect(() => { save('settings', settings); setFormatLang(settings.lang); document.documentElement.lang = settings.lang }, [settings])
+  useEffect(() => { if (!shared) save('settings', settings); setFormatLang(settings.lang); document.documentElement.lang = settings.lang }, [settings])
   useEffect(() => { document.documentElement.classList.toggle('dark', settings.theme === 'dark') }, [settings.theme])
-  useEffect(() => save('wallets', wallets), [wallets])
-  useEffect(() => save('snaps', snaps), [snaps])
-  useEffect(() => save('moves', msrc), [msrc])
-  useEffect(() => save('prices', prices), [prices])
-  useEffect(() => save('fx', fx), [fx])
-  useEffect(() => save('histv', hist), [hist])
-  useEffect(() => save('lastRefresh', lastRefresh), [lastRefresh])
+  const persist = !shared
+  useEffect(() => { if (persist) save('wallets', wallets) }, [wallets]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (persist) save('snaps', snaps) }, [snaps]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (persist) save('moves', msrc) }, [msrc]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (persist) save('prices', prices) }, [prices]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (persist) save('fx', fx) }, [fx]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (persist) save('histv', hist) }, [hist]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (persist) save('lastRefresh', lastRefresh) }, [lastRefresh]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const on = () => setRoute(parseHash()); window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on) }, [])
   useEffect(() => { if (cooldown <= 0) return; const t = setTimeout(() => setCooldown(c => c - 1), 1000); return () => clearTimeout(t) }, [cooldown])
 
@@ -202,18 +217,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const refreshWallet = useCallback(async (id: string) => { await syncList(sourcesOf(R.current.wallets.filter(w => w.id === id))) }, [syncList])
 
   const addWallet = useCallback(async (name: string, kind: WalletKind, a: WalletAddress) => {
+    if (shared) return ''
     const w: Wallet = { id: Math.random().toString(36).slice(2, 10), name: name.trim(), kind, addresses: [a], createdAt: Date.now() }
     const n = [...R.current.wallets, w]; R.current.wallets = n; setWallets(n)
     await syncList(sourcesOf([w]))
     return w.id
   }, [syncList])
   const addAddress = useCallback(async (walletId: string, a: WalletAddress) => {
+    if (shared) return
     const n = R.current.wallets.map(w => (w.id === walletId ? { ...w, addresses: [...w.addresses, a] } : w)); R.current.wallets = n; setWallets(n)
     await syncList(a.chains.map(c => ({ key: srcKey(c, a.address), chain: c, address: a.address })))
   }, [syncList])
   const renameWallet = useCallback((id: string, name: string) => { const n = R.current.wallets.map(w => (w.id === id ? { ...w, name: name.trim() || w.name } : w)); R.current.wallets = n; setWallets(n) }, [])
+  const setNote = useCallback((walletId: string, moveId: string, text: string) => {
+    if (shared) return
+    const t = text.trim().slice(0, 200)
+    const n = R.current.wallets.map(w => {
+      if (w.id !== walletId) return w
+      const notes = { ...(w.notes ?? {}) }
+      if (t) notes[moveId] = t; else delete notes[moveId]
+      return { ...w, notes }
+    })
+    R.current.wallets = n; setWallets(n)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const removeWallet = useCallback((id: string) => { const n = R.current.wallets.filter(w => w.id !== id); R.current.wallets = n; setWallets(n) }, [])
-  const removeAddress = useCallback((id: string, address: string) => setWallets(ws => ws.map(w => (w.id === id ? { ...w, addresses: w.addresses.filter(a => a.address !== address) } : w)).filter(w => w.addresses.length)), [])
+  const removeAddress = useCallback((id: string, address: string) => { const n = R.current.wallets.map(w => (w.id === id ? { ...w, addresses: w.addresses.filter(a => a.address !== address) } : w)).filter(w => w.addresses.length); R.current.wallets = n; setWallets(n) }, [])
 
   const loadPage = useCallback(async (walletId?: string) => {
     const list = sourcesOf(R.current.wallets.filter(w => !walletId || w.id === walletId)).filter(x => CHAINS[x.chain].history)
@@ -235,9 +263,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const exportBackup = useCallback(() => JSON.stringify({ app: 'romero-tracker-wallets', version: 1, exportedAt: new Date().toISOString(), wallets: R.current.wallets, settings }, null, 2), [settings])
   const importBackup = useCallback((json: string) => {
+    if (shared) return 0
     const d = JSON.parse(json)
     if (d?.app !== 'romero-tracker-wallets' || !Array.isArray(d.wallets)) throw new Error('invalid')
-    const valid: Wallet[] = d.wallets.filter((w: any) => w && typeof w.name === 'string' && Array.isArray(w.addresses)).map((w: any) => ({ id: String(w.id || Math.random().toString(36).slice(2, 10)), name: String(w.name).slice(0, 60), kind: (w.kind in KIND_LABEL ? w.kind : 'other') as WalletKind, createdAt: Number(w.createdAt) || Date.now(), addresses: w.addresses.filter((a: any) => typeof a.address === 'string' && Array.isArray(a.chains)).map((a: any) => ({ address: a.address, family: a.family, chains: a.chains.filter((c: string) => c in CHAINS) })) }))
+    const valid: Wallet[] = d.wallets.filter((w: any) => w && typeof w.name === 'string' && Array.isArray(w.addresses)).map((w: any) => ({ id: String(w.id || Math.random().toString(36).slice(2, 10)), name: String(w.name).slice(0, 60), kind: (w.kind in KIND_LABEL ? w.kind : 'other') as WalletKind, createdAt: Number(w.createdAt) || Date.now(), notes: cleanNotes(w.notes), addresses: w.addresses.filter((a: any) => typeof a.address === 'string' && Array.isArray(a.chains)).map((a: any) => ({ address: a.address, family: a.family, chains: a.chains.filter((c: string) => c in CHAINS) })) }))
     const existing = new Set(R.current.wallets.flatMap(w => w.addresses.map(a => a.address.toLowerCase())))
     const fresh = valid.map(w => ({ ...w, addresses: w.addresses.filter(a => !existing.has(a.address.toLowerCase())) })).filter(w => w.addresses.length)
     const ids = new Set(R.current.wallets.map(w => w.id))
@@ -246,13 +275,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (fresh.length) syncList(sourcesOf(fresh))
     return fresh.length
   }, [syncList])
-  const wipe = useCallback(() => { wipeAll(); setWallets([]); setSnaps({}); setMsrc({}); setHist({}); setLastRefresh(null) }, [])
+  const wipe = useCallback(() => { if (shared) return; wipeAll(); setWallets([]); setSnaps({}); setMsrc({}); setHist({}); setLastRefresh(null) }, [])
 
   const v = useMemo<Ctx>(() => ({
-    ...settings, setTheme: set('theme'), setCurrency: set('currency'), setLang: set('lang'), setHideSmall: set('hideSmall'), setHideSpam: set('hideSpam'), setNotice: set('notice'),
+    ...settings, shared: !!shared, setTheme: set('theme'), setCurrency: set('currency'), setLang: set('lang'), setHideSmall: set('hideSmall'), setHideSpam: set('hideSpam'), setNotice: set('notice'),
     t: T[settings.lang], L, route, go, setParam, toasts, toast,
     wallets, snaps, msrc, prices, fx, hist, lastRefresh, busy, refreshing, cooldown, loadingMoves,
-    refresh, refreshWallet, addWallet, addAddress, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, priceOf, exportBackup, importBackup, wipe,
-  }), [settings, L, route, go, setParam, toasts, toast, wallets, snaps, msrc, prices, fx, hist, lastRefresh, busy, refreshing, cooldown, loadingMoves, refresh, refreshWallet, addWallet, addAddress, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, priceOf, exportBackup, importBackup, wipe]) // eslint-disable-line react-hooks/exhaustive-deps
+    refresh, refreshWallet, addWallet, addAddress, setNote, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, priceOf, exportBackup, importBackup, wipe,
+  }), [settings, L, route, go, setParam, toasts, toast, wallets, snaps, msrc, prices, fx, hist, lastRefresh, busy, refreshing, cooldown, loadingMoves, refresh, refreshWallet, addWallet, addAddress, setNote, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, priceOf, exportBackup, importBackup, wipe]) // eslint-disable-line react-hooks/exhaustive-deps
   return <C.Provider value={v}>{children}</C.Provider>
 }

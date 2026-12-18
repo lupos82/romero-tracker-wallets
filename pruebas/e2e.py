@@ -1,16 +1,19 @@
 import json, sys, os, time, csv, io, zipfile
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mock
 from playwright.sync_api import sync_playwright, expect
 
-BASE = 'http://127.0.0.1:8765/'
-OUT = 'capturas'; os.makedirs(OUT, exist_ok=True)
+BASE = os.environ.get('E2E_BASE', 'http://127.0.0.1:8765/')
+OUT = os.environ.get('E2E_SHOTS', 'capturas'); os.makedirs(OUT, exist_ok=True)
 log = []
 def ok(c, m): log.append(('OK ' if c else 'FAIL ') + m); print(log[-1], flush=True)
 
 def router(route, request):
     url = request.url
     if url.startswith(BASE) or url.startswith('data:') or url.startswith('blob:'): return route.continue_()
+    if 'gstatic.com/firebasejs' in url:
+        f = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'firebase-fake', url.split('/')[-1])
+        return route.fulfill(status=200, body=open(f).read(), headers={'content-type': 'text/javascript', 'access-control-allow-origin': '*'})
     if request.method == 'OPTIONS': return route.fulfill(status=204, headers={'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*'})
     r = mock.handle(url, request.method, request.post_data)
     if r is None: return route.fulfill(status=404, body='{}', headers={'access-control-allow-origin': '*'})
@@ -18,7 +21,7 @@ def router(route, request):
     route.fulfill(status=200, body=json.dumps(r), headers={'access-control-allow-origin': '*', 'content-type': 'application/json'})
 
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    b = p.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--no-sandbox'])
     ctx = b.new_context(viewport={'width': 1360, 'height': 900}, accept_downloads=True, locale='es-ES')
     ctx.route('**/*', router)
     pg = ctx.new_page()
@@ -26,6 +29,7 @@ with sync_playwright() as p:
     pg.goto(BASE); pg.wait_for_timeout(800)
     ok(pg.get_by_text('Consulta tus criptomonedas en un solo lugar').is_visible(), 'primer uso visible')
     pg.screenshot(path=f'{OUT}/01-first.png')
+    ok('Modo invitado' in pg.inner_text('#rtw-account'), 'barra de cuenta en modo invitado')
 
     def add(name, addr, extra=None):
         pg.goto(BASE + '#/inicio'); pg.wait_for_timeout(200); pg.goto(BASE + '#/wallets?modal=add'); pg.wait_for_timeout(300)
@@ -46,7 +50,7 @@ with sync_playwright() as p:
     ok('10.593,00' in hero and '11.770,00' in hero, 'total correcto EUR/USD: ' + hero.replace('\n', ' | ')[:120])
     body = pg.inner_text('main')
     ok('VISIT-SCAM' not in body, 'spam oculto por defecto')
-    ok('posible spam' in body, 'aviso de spam oculto')
+    ok('falsos o sin precio fiable ocultos' in body, 'aviso de tokens ocultos'); ok('5.000' not in body, 'USDT falso (aunque tenga precio) no aparece ni suma')
     pg.screenshot(path=f'{OUT}/03-home.png', full_page=True)
 
     # Movimientos y filtros
@@ -112,6 +116,54 @@ with sync_playwright() as p:
     pg.goto(BASE + '#/wallets'); pg.wait_for_timeout(500)
     ok(pg.locator('main').inner_text().count('Actualizada') >= 3 or 'Trust Tron' in pg.inner_text('main'), 'importación de copia')
 
+
+    # Comentarios en movimientos
+    pg.goto(BASE + '#/movimientos'); pg.wait_for_timeout(800)
+    pg.locator('main .divide-y > button').first.click(); pg.wait_for_timeout(300)
+    pg.locator('#move-note').fill('Pago de factura 2026-118'); pg.get_by_role('button', name='Guardar', exact=True).click(); pg.wait_for_timeout(300)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    ok('Pago de factura 2026-118' in pg.inner_text('main'), 'comentario visible en la lista')
+    pg.get_by_placeholder('Buscar comentario, hash o dirección').fill('factura'); pg.wait_for_timeout(200)
+    ok(pg.locator('main .divide-y > button').count() == 1, 'búsqueda por comentario')
+    pg.goto(BASE + '#/exportar?from=moves'); pg.wait_for_timeout(500)
+    pg.get_by_role('tab', name='CSV').click()
+    with pg.expect_download() as dl: pg.get_by_role('button', name='Descargar CSV').click()
+    r = list(csv.reader(io.StringIO(open(dl.value.path(), encoding='utf-8-sig').read()), delimiter=';'))
+    ok(r[0][9] == 'Comentario' and any(x[9] == 'Pago de factura 2026-118' for x in r[1:]), 'comentario en la exportación')
+    stored = pg.evaluate("localStorage.getItem('rtw:wallets')"); ok('Pago de factura 2026-118' in (stored or ''), 'comentario guardado con las wallets')
+
+    # Gráfico de evolución
+    pg.goto(BASE + '#/inicio'); pg.wait_for_timeout(600)
+    ok('Evolución de tu patrimonio' in pg.inner_text('main'), 'tarjeta de evolución')
+    pg.evaluate("""localStorage.setItem('rtw:local:guest:history', JSON.stringify([{d:'2026-12-10',u:11000,e:9900},{d:'2026-12-14',u:11500,e:10350},{d:new Date().toISOString().slice(0,10),u:11770,e:10593}]))""")
+    pg.reload(); pg.wait_for_timeout(1500)
+    ok(pg.locator('.recharts-area').count() >= 1, 'gráfico de evolución dibujado')
+    pg.screenshot(path=f'{OUT}/10-history.png', full_page=True)
+
+    # Enlace de solo lectura
+    pg.goto(BASE + '#/wallets'); pg.wait_for_timeout(500)
+    pg.get_by_role('button', name='Compartir', exact=True).click(); pg.wait_for_timeout(300)
+    link = pg.locator('[role=dialog] input[readonly]').input_value()
+    ok('#/ver?w=' in link and 'Pago de factura' not in link, 'enlace compartido sin comentarios')
+    before = pg.evaluate("localStorage.getItem('rtw:wallets')")
+    v = ctx.new_page(); v.goto(link); v.wait_for_timeout(3000)
+    vt = v.inner_text('body')
+    ok('Vista compartida de solo lectura' in vt and 'Añadir wallet' not in v.inner_text('main'), 'vista compartida sin edición')
+    ok('10.593' in vt or '10.593,00' in vt, 'vista compartida muestra el total')
+    ok(v.evaluate("localStorage.getItem('rtw:wallets')") == before, 'la vista compartida no guarda nada')
+    v.screenshot(path=f'{OUT}/11-shared.png'); v.close()
+
+    # Acceso con correo y contraseña (Firebase simulado)
+    pg.goto(BASE + '#/inicio'); pg.wait_for_timeout(500)
+    pg.get_by_role('button', name='Acceder o crear cuenta').click(); pg.wait_for_timeout(300)
+    d = pg.locator('#rtw-auth'); d.get_by_role('tab', name='Crear cuenta').click()
+    d.locator('input[type=email]').fill('ana@test.com'); d.get_by_placeholder('Contraseña', exact=True).fill('abc12345'); d.get_by_placeholder('Repite la contraseña').fill('abc12345')
+    d.locator('.rtw-dlg-submit').click(); pg.wait_for_timeout(200)
+    ok('8 caracteres' in d.locator('.rtw-dlg-msg').inner_text() and pg.evaluate('window.__calls.length') == 0, 'contraseña débil rechazada')
+    pg.once('dialog', lambda x: x.accept()); d.get_by_placeholder('Contraseña', exact=True).fill('Abc12345'); d.get_by_placeholder('Repite la contraseña').fill('Abc12345'); d.locator('.rtw-dlg-submit').click(); pg.wait_for_timeout(400)
+    ok('create:ana@test.com' in pg.evaluate('window.__calls'), 'registro con correo enviado a Firebase')
+    pg.keyboard.press('Escape')
+
     # Fallo de una red: nunca cero
     mock.FAIL['arbitrum'] = True
     ctx.clear_cookies()
@@ -129,4 +181,6 @@ with sync_playwright() as p:
     sw = pg.evaluate("document.documentElement.scrollWidth"); ok(sw <= 391, f'sin desbordamiento horizontal en móvil ({sw}px)')
     errs=[e for e in errs if '503' not in e]; ok(not errs, 'sin errores de consola: ' + '; '.join(errs[:3]))
     b.close()
-print('\n'.join(log)); print('FALLOS:', sum(1 for l in log if l.startswith('FAIL')))
+fails = sum(1 for l in log if l.startswith('FAIL'))
+print('FALLOS:', fails)
+sys.exit(1 if fails else 0)

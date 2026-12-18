@@ -47,11 +47,11 @@ export default function Export() {
       }
     }
     return {
-      headers: L('Fecha (hora de Madrid)|Wallet|Red|Tipo|Criptomoneda|Símbolo|Cantidad|Valor en su fecha (USD)|Valor en su fecha (EUR)|Desde|Hacia|Hash|Contrato|Estado|Enlace', 'Date (Madrid time)|Wallet|Network|Type|Asset|Symbol|Amount|Value at the time (USD)|Value at the time (EUR)|From|To|Hash|Contract|Status|Link').split('|'),
-      widths: [18, 18, 12, 10, 18, 10, 22, 16, 16, 46, 46, 66, 46, 12, 50],
+      headers: L('Fecha (hora de Madrid)|Wallet|Red|Tipo|Criptomoneda|Símbolo|Cantidad|Valor en su fecha (USD)|Valor en su fecha (EUR)|Comentario|Desde|Hacia|Hash|Contrato|Estado|Enlace', 'Date (Madrid time)|Wallet|Network|Type|Asset|Symbol|Amount|Value at the time (USD)|Value at the time (EUR)|Comment|From|To|Hash|Contract|Status|Link').split('|'),
+      widths: [18, 18, 12, 10, 18, 10, 22, 16, 16, 30, 46, 46, 66, 46, 12, 50],
       rows: moveRows.map(m => {
         const h = hist[m.id]
-        return [dt(m.ts), wname(m.walletId), CHAINS[m.chain].name, m.dir === 'in' ? L('Entrada', 'In') : L('Salida', 'Out'), m.name, m.symbol, m.amount, h?.usd ?? null, h?.eur ?? null, m.from, m.to, m.hash, m.contract ?? '', m.status === 'ok' ? L('Completado', 'Completed') : m.status === 'failed' ? L('Fallida', 'Failed') : L('Pendiente', 'Pending'), CHAINS[m.chain].explorer.tx(m.hash)]
+        return [dt(m.ts), wname(m.walletId), CHAINS[m.chain].name, m.dir === 'in' ? L('Entrada', 'In') : L('Salida', 'Out'), m.name, m.symbol, m.amount, h?.usd ?? null, h?.eur ?? null, m.note ?? '', m.from, m.to, m.hash, m.contract ?? '', m.status === 'ok' ? L('Completado', 'Completed') : m.status === 'failed' ? L('Fallida', 'Failed') : L('Pendiente', 'Pending'), CHAINS[m.chain].explorer.tx(m.hash)]
       }),
     }
   }

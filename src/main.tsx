@@ -4,8 +4,19 @@ import './index.css'
 import App from './App'
 import { AppProvider } from './lib/store'
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <AppProvider><App /></AppProvider>
-  </React.StrictMode>,
-)
+declare global {
+  interface Window {
+    /** Cuenta opcional (Google o correo) definida en public/account-sync.js. */
+    RTWAccount?: { start(): Promise<boolean> | boolean; readonly mode: string; readonly uid?: string | null; getItem(k: string): string | null; setItem(k: string, v: string): void; clear(): void }
+  }
+}
+
+// Primero se resuelve la sesión (invitado o cuenta) y después se pinta la app.
+Promise.resolve(window.RTWAccount ? window.RTWAccount.start() : true).then(ready => {
+  if (!ready) return
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <AppProvider><App /></AppProvider>
+    </React.StrictMode>,
+  )
+})

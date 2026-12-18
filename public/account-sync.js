@@ -22,6 +22,13 @@
   const configured = ['apiKey','authDomain','projectId','appId'].every(k => typeof config[k] === 'string' && config[k].trim());
   const webOrigin = location.protocol === 'https:' || (location.protocol === 'http:' && ['localhost','127.0.0.1'].includes(location.hostname));
   const chains = new Set(['ethereum','polygon','bsc','arbitrum','optimism','base','avalanche','bitcoin','tron','solana']);
+  /* Comentarios de movimientos: texto corto por id de movimiento. */
+  function notesOf(n) {
+    if (!n || typeof n !== 'object' || Array.isArray(n)) return {};
+    const o = {}; let c = 0;
+    for (const [k, v] of Object.entries(n)) { if (typeof k === 'string' && k.length <= 200 && typeof v === 'string' && v.trim() && v.length <= 200 && ++c <= 2000) o[k] = v; }
+    return c ? { notes: o } : {};
+  }
   function canonicalWallets(value) {
     if (!Array.isArray(value) || value.length > 200) throw Error('wallet-limit');
     let addresses = 0; const ids = new Set();
@@ -36,7 +43,7 @@
         const valid = a.family === 'evm' ? /^0x[0-9a-fA-F]{40}$/.test(a.address) : a.family === 'tron' ? /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(a.address) : a.family === 'btc' ? /^(?:[13][1-9A-HJ-NP-Za-km-z]{25,34}|bc1[0-9a-zA-Z]{11,87})$/.test(a.address) : a.family === 'sol' ? /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a.address) : false;
         if (!valid) throw Error('wallet-invalid');
         return {address:a.address,family:a.family,chains:[...a.chains]};
-      }),createdAt:Number.isFinite(w.createdAt)?w.createdAt:0};
+      }),createdAt:Number.isFinite(w.createdAt)?w.createdAt:0,...notesOf(w.notes)};
     });
   }
   function canonicalSettings(s) {
@@ -260,6 +267,7 @@
   window.RTWAccount={
     start(){return starting ||= begin();},
     get mode(){return scope;},
+    get uid(){return scope==='cloud'?uid:null;},
     getItem(key){if(locked||scope==='boot'||scope==='blocked')return null;return scope==='cloud'?(mem.get(key)??null):readGuest(key);},
     setItem(key,value){if(locked||scope==='boot'||scope==='blocked')return;if(scope==='guest'){putGuest(key,value);return;}mem.set(key,value);if(fields.includes(key))schedule();},
     clear(){if(locked)return;if(scope==='cloud'){const settings=mem.get('settings');mem.clear();if(settings!=null)mem.set('settings',settings);mem.set('wallets','[]');schedule();}else if(scope==='guest'){try{Object.keys(localStorage).filter(k=>k.startsWith(prefix)).forEach(k=>localStorage.removeItem(k));}catch{}}}

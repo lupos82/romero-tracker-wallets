@@ -8,7 +8,8 @@ import { assetKey, sourcesOf, srcKey, useApp, type Wallet } from './store'
 export interface AssetInfo { key: string; chain: ChainId; contract: string | null; symbol: string; name: string; logo?: string; price: number | null; spam: boolean }
 export interface Part { key: string; chain: ChainId; contract: string | null; amount: number; usd: number | null; walletIds: string[]; holdings: (Holding & { walletId: string; address: string })[] }
 export interface Row { family: string; asset: AssetInfo; amount: number; usd: number | null; parts: Part[] }
-export type WMove = Move & { walletId: string }
+/** Movimiento con su wallet y, si lo tiene, el comentario que le ha puesto el usuario. */
+export type WMove = Move & { walletId: string; note?: string }
 
 /** Activo sin precio fiable en DefiLlama = posible spam (solo tokens; la moneda nativa nunca). */
 export function useAssetInfo() {
@@ -79,8 +80,9 @@ export function useMoves(walletId?: string) {
   return useMemo(() => {
     const out: WMove[] = []
     const seen = new Set<string>()
+    const notes = new Map(wallets.map(w => [w.id, w.notes ?? {}]))
     for (const s of sourcesOf(wallets.filter(w => !walletId || w.id === walletId))) {
-      for (const m of msrc[s.key]?.moves ?? []) { const id = s.walletId + m.id; if (seen.has(id)) continue; seen.add(id); out.push({ ...m, walletId: s.walletId }) }
+      for (const m of msrc[s.key]?.moves ?? []) { const id = s.walletId + m.id; if (seen.has(id)) continue; seen.add(id); out.push({ ...m, walletId: s.walletId, note: notes.get(s.walletId)?.[m.id] }) }
     }
     return out.sort((a, b) => b.ts - a.ts)
   }, [wallets, msrc, walletId])
