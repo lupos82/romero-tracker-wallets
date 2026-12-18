@@ -1,12 +1,13 @@
-import { ChevronDown, ChevronRight, Clock, Loader2, Plus, TriangleAlert, Wallet as WalletIcon } from 'lucide-react'
+import { MessageSquareText, ChevronDown, ChevronRight, Clock, Loader2, Plus, TriangleAlert, Wallet as WalletIcon } from 'lucide-react'
 import { useState } from 'react'
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
+import { Area, AreaChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { useHistory } from '../lib/history'
 import { CHAINS } from '../lib/chains'
-import { ago, dshort, hm, money } from '../lib/format'
+import { ago, dshort, fiat, hm, money } from '../lib/format'
 import { useAssetInfo, useMoves, useMoveVisible, usePortfolio, useWalletStatus, type WMove } from '../lib/portfolio'
 import { useApp } from '../lib/store'
 import { ChainDot, CoinLogo, DirBadge, fmtAmount, HistMoney, Money, OtherMoney, WalletAvatar, WatchOnlyNote } from '../components/brand'
-import { Button, Card, cn, Skeleton } from '../components/ui'
+import { Button, Card, cn, Segmented, Skeleton } from '../components/ui'
 
 export function CoinList({ walletId }: { walletId?: string }) {
   const { setHideSmall, setHideSpam, hideSpam, wallets, L } = useApp()
@@ -68,6 +69,7 @@ export function MoveRow({ m, onClick, showWallet = true }: { m: WMove; onClick?:
       <div className="min-w-0 flex-1">
         <div className="truncate text-[15px] font-medium">{m.dir === 'in' ? L('Recibido', 'Received') : L('Enviado', 'Sent')} · {m.symbol}{m.status === 'failed' && <span className="ml-1.5 rounded bg-out/15 px-1.5 text-[11px] font-medium text-out">{L('Fallida', 'Failed')}</span>}</div>
         <div className="flex items-center gap-1.5 truncate text-[12.5px] text-muted">{showWallet && <>{wallets.find(w => w.id === m.walletId)?.name}<span className="text-faint">·</span></>}<ChainDot chain={m.chain} size={13} />{CHAINS[m.chain].name}<span className="text-faint">·</span>{ago(m.ts)}{m.status === 'pending' && <span className="rounded bg-pending/15 px-1.5 text-[11px] font-medium text-pending">{L('Pendiente', 'Pending')}</span>}</div>
+        {m.note && <div className="mt-0.5 flex items-center gap-1 truncate text-[12.5px] text-fg/80"><MessageSquareText className="h-3.5 w-3.5 shrink-0 text-primary" /><span className="truncate">{m.note}</span></div>}
       </div>
       <div className="text-right">
         <div className={cn('whitespace-nowrap text-[15px] font-semibold tnum', m.dir === 'in' ? 'text-in' : 'text-out')}>{m.dir === 'in' ? '+' : '−'}{fmtAmount(Number(m.amount))} {m.symbol}</div>
@@ -93,11 +95,54 @@ export function FirstRun() {
   )
 }
 
+
+const RANGES = { '7d': 7, '30d': 30, '90d': 90, '1y': 365, all: 100000 } as const
+/** Evolución del patrimonio: un punto por día en que se ha abierto la app. */
+function HistoryCard() {
+  const { currency, L, shared } = useApp()
+  const all = useHistory()
+  const [r, setR] = useState<keyof typeof RANGES>('30d')
+  if (shared) return null
+  const from = new Date(Date.now() - RANGES[r] * 864e5).toISOString().slice(0, 10)
+  const pts = all.filter(p => p.d >= from).map(p => ({ d: p.d, v: currency === 'EUR' ? p.e : p.u })).filter(p => p.v != null) as { d: string; v: number }[]
+  const first = pts[0]?.v, last = pts[pts.length - 1]?.v
+  const diff = first != null && last != null ? last - first : null
+  const pctv = diff != null && first ? (diff / first) * 100 : null
+  const label = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(L('es-ES', 'en-US'), { day: 'numeric', month: 'short' })
+  return (
+    <Card className="rounded-2xl p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-[18px] font-semibold">{L('Evolución de tu patrimonio', 'Your portfolio over time')}</h2>
+          {pts.length >= 2 && diff != null && <div className={cn('text-[13.5px] font-medium tnum', diff >= 0 ? 'text-in' : 'text-out')}>{fiat(diff, currency, { dp: 2, sign: true })}{pctv != null && ` (${pctv >= 0 ? '+' : '−'}${Math.abs(pctv).toFixed(2).replace('.', L(',', '.'))} %)`} <span className="font-normal text-muted">{L('en el periodo', 'in this period')}</span></div>}
+        </div>
+        <Segmented value={r} onChange={setR} options={[{ id: '7d', label: '7D' }, { id: '30d', label: '1M' }, { id: '90d', label: '3M' }, { id: '1y', label: '1A' }, { id: 'all', label: L('Todo', 'All') }]} />
+      </div>
+      {pts.length >= 2 ? (
+        <div className="mt-4 h-[200px]">
+          <ResponsiveContainer>
+            <AreaChart data={pts} margin={{ top: 6, right: 6, left: 6, bottom: 0 }}>
+              <defs><linearGradient id="hist-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="rgb(var(--primary))" stopOpacity={0.35} /><stop offset="1" stopColor="rgb(var(--primary))" stopOpacity={0} /></linearGradient></defs>
+              <XAxis dataKey="d" tickFormatter={label} tick={{ fontSize: 11, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} minTickGap={24} />
+              <YAxis hide domain={['auto', 'auto']} />
+              <Tooltip labelFormatter={v => label(String(v))} formatter={v => [fiat(Number(v), currency, { dp: 2 }), L('Total', 'Total')]} />
+              <Area type="monotone" dataKey="v" stroke="rgb(var(--primary))" strokeWidth={2} fill="url(#hist-fill)" isAnimationActive={false} />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      ) : (
+        <p className="mt-4 rounded-xl bg-raised/60 p-4 text-[13.5px] text-muted">{all.length ? L('Ya tenemos el primer día guardado. El gráfico aparecerá a partir del segundo día en que abras la app.', 'The first day is saved. The chart will appear from the second day you open the app.') : L('El gráfico se irá llenando con un punto por cada día que abras la app (empieza hoy). Solo se guarda en este dispositivo.', 'The chart fills with one point for each day you open the app (starting today). It is only stored on this device.')}</p>
+      )}
+      <p className="mt-2 text-[11.5px] text-faint">{L('Se guarda un valor por día en este dispositivo, solo cuando todas las redes han respondido.', 'One value per day is stored on this device, only when every network has responded.')}</p>
+    </Card>
+  )
+}
+
 const FAM_COLOR: Record<string, string> = { BTC: '#F7931A', ETH: '#6F7FF5', USDT: '#26A17B', USDC: '#2775CA', SOL: '#14B8A6', EURC: '#1E5BD8', TRX: '#EB0029', BNB: '#E5B200', POL: '#8247E5', AVAX: '#E84142' }
 const PIE = ['rgb(var(--primary))', '#0EA5E9', '#8B5CF6', '#F59E0B', '#10B981', '#EC4899']
 
 export default function Home() {
-  const { go, currency, notice, setNotice, wallets, lastRefresh, refreshing, snaps, L } = useApp()
+  const { go, currency, notice, setNotice, wallets, lastRefresh, refreshing, snaps, L, shared } = useApp()
   const { rows, total } = usePortfolio()
   const status = useWalletStatus()
   const moves = useMoves()
@@ -155,11 +200,13 @@ export default function Home() {
         </Card>
       </div>
 
+      <HistoryCard />
+
       <div>
         <div className="mb-3 flex items-center justify-between"><h2 className="text-[18px] font-semibold">{L('Mis wallets', 'My wallets')}</h2><Button variant="ghost" size="sm" onClick={() => go('/wallets')}>{L('Ver todas', 'See all')}<ChevronRight className="h-4 w-4" /></Button></div>
         <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-2 md:px-0 xl:grid-cols-4">
           {st.map(({ w, s }) => <WalletCard key={w.id} id={w.id} s={s} />)}
-          <button onClick={() => go('/wallets?modal=add')} className="grid w-[230px] shrink-0 snap-start place-items-center rounded-2xl border-2 border-dashed border-line p-4 text-muted hover:border-primary/40 hover:text-primary md:hidden"><span className="flex flex-col items-center gap-2 text-[14px] font-medium"><Plus className="h-6 w-6" />{L('Añadir wallet', 'Add wallet')}</span></button>
+          {!shared && <button onClick={() => go('/wallets?modal=add')} className="grid w-[230px] shrink-0 snap-start place-items-center rounded-2xl border-2 border-dashed border-line p-4 text-muted hover:border-primary/40 hover:text-primary md:hidden"><span className="flex flex-col items-center gap-2 text-[14px] font-medium"><Plus className="h-6 w-6" />{L('Añadir wallet', 'Add wallet')}</span></button>}
         </div>
       </div>
 

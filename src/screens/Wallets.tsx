@@ -5,7 +5,9 @@ import { ago, short } from '../lib/format'
 import { useAssetInfo, usePortfolio, useWalletStatus } from '../lib/portfolio'
 import { KIND_LABEL, srcKey, useApp, type WalletKind } from '../lib/store'
 import { ChainDot, CoinLogo, Money, OtherMoney, PageTitle, WalletAvatar } from '../components/brand'
-import { Button, Card, cn, Input, Modal, Popover } from '../components/ui'
+import { Button, Card, Checkbox, cn, CopyButton, Input, Modal, Popover } from '../components/ui'
+import { shareLink } from '../lib/share'
+import { Share2 } from 'lucide-react'
 
 const FAM_LABEL: Record<Family, [string, string]> = { evm: ['Ethereum y redes compatibles', 'Ethereum and compatible networks'], btc: ['Bitcoin', 'Bitcoin'], tron: ['Tron', 'Tron'], sol: ['Solana', 'Solana'] }
 
@@ -119,8 +121,8 @@ export function AddWalletModal({ open, onClose, toWallet }: { open: boolean; onC
   )
 }
 
-function WalletRow({ id, onDelete, onRename }: { id: string; onDelete: () => void; onRename: () => void }) {
-  const { go, wallets, refreshWallet, setParam, toast, L } = useApp()
+function WalletRow({ id, onDelete, onRename, onShare }: { id: string; onDelete: () => void; onRename: () => void; onShare: () => void }) {
+  const { go, wallets, refreshWallet, setParam, toast, L, shared } = useApp()
   const w = wallets.find(x => x.id === id)!
   const s = useWalletStatus()(w)
   const { total } = usePortfolio(id)
@@ -141,9 +143,10 @@ function WalletRow({ id, onDelete, onRename }: { id: string; onDelete: () => voi
         <Popover width="w-56" trigger={(_o, t) => <Button variant="ghost" size="icon" onClick={t} aria-label={L('Opciones', 'Options')}><MoreHorizontal className="h-5 w-5" /></Button>}>
           {close => <div className="p-1 text-[14px]">
             <button onClick={() => { close(); refreshWallet(w.id).then(() => toast({ title: L(`${w.name} actualizada`, `${w.name} refreshed`), kind: 'ok' })) }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-raised"><RefreshCw className="h-4 w-4" />{L('Actualizar', 'Refresh')}</button>
-            <button onClick={() => { close(); onRename() }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-raised"><Pencil className="h-4 w-4" />{L('Cambiar nombre', 'Rename')}</button>
+            {!shared && <button onClick={() => { close(); onShare() }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-raised"><Share2 className="h-4 w-4" />{L('Compartir (solo lectura)', 'Share (read-only)')}</button>}
+            {!shared && <><button onClick={() => { close(); onRename() }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-raised"><Pencil className="h-4 w-4" />{L('Cambiar nombre', 'Rename')}</button>
             <button onClick={() => { close(); setParam('to', w.id); setParam('modal', 'add') }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-raised"><Plus className="h-4 w-4" />{L('Añadir dirección', 'Add address')}</button>
-            <button onClick={() => { close(); onDelete() }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-out hover:bg-out/10"><Trash2 className="h-4 w-4" />{L('Eliminar', 'Delete')}</button>
+            <button onClick={() => { close(); onDelete() }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-out hover:bg-out/10"><Trash2 className="h-4 w-4" />{L('Eliminar', 'Delete')}</button></>}
           </div>}
         </Popover>
       </div>
@@ -174,19 +177,40 @@ export function DeleteModal({ id, onClose }: { id: string | null; onClose: () =>
 }
 
 export default function Wallets() {
-  const { route, setParam, wallets, L } = useApp()
+  const { route, setParam, wallets, L, shared } = useApp()
+  const [share, setShare] = useState<string[] | null>(null)
   const [del, setDel] = useState<string | null>(null)
   const [ren, setRen] = useState<string | null>(null)
   return (
     <div className="animate-fade-in">
-      <PageTitle title={L('Mis wallets', 'My wallets')} subtitle={L('Guardadas solo en este dispositivo. Puedes llevarlas a otro con una copia de seguridad (Configuración).', 'Saved only on this device. Move them to another one with a backup (Settings).')} right={<Button variant="primary" size="lg" onClick={() => setParam('modal', 'add')}><Plus className="h-5 w-5" />{L('Añadir wallet', 'Add wallet')}</Button>} />
+      <PageTitle title={L('Mis wallets', 'My wallets')} subtitle={L('Guardadas solo en este dispositivo. Puedes llevarlas a otro con una copia de seguridad (Configuración).', 'Saved only on this device. Move them to another one with a backup (Settings).')} right={shared ? undefined : <><Button variant="outline" size="lg" disabled={!wallets.length} onClick={() => setShare(wallets.map(w => w.id))}><Share2 className="h-4 w-4" />{L('Compartir', 'Share')}</Button><Button variant="primary" size="lg" onClick={() => setParam('modal', 'add')}><Plus className="h-5 w-5" />{L('Añadir wallet', 'Add wallet')}</Button></>} />
       <div className="space-y-3">
-        {wallets.map(w => <WalletRow key={w.id} id={w.id} onDelete={() => setDel(w.id)} onRename={() => setRen(w.id)} />)}
-        <button onClick={() => setParam('modal', 'add')} className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line py-6 text-[15px] font-medium text-muted hover:border-primary/40 hover:text-primary"><Plus className="h-5 w-5" />{wallets.length ? L('Añadir otra wallet', 'Add another wallet') : L('Añadir mi primera wallet', 'Add my first wallet')}</button>
+        {wallets.map(w => <WalletRow key={w.id} id={w.id} onDelete={() => setDel(w.id)} onRename={() => setRen(w.id)} onShare={() => setShare([w.id])} />)}
+        {!shared && <button onClick={() => setParam('modal', 'add')} className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line py-6 text-[15px] font-medium text-muted hover:border-primary/40 hover:text-primary"><Plus className="h-5 w-5" />{wallets.length ? L('Añadir otra wallet', 'Add another wallet') : L('Añadir mi primera wallet', 'Add my first wallet')}</button>}
       </div>
-      <AddWalletModal open={route.params.get('modal') === 'add'} toWallet={route.params.get('to')} onClose={() => { setParam('modal', null); setParam('to', null) }} />
+      <AddWalletModal open={!shared && route.params.get('modal') === 'add'} toWallet={route.params.get('to')} onClose={() => { setParam('modal', null); setParam('to', null) }} />
       <DeleteModal id={del} onClose={() => setDel(null)} />
       <RenameModal id={ren} onClose={() => setRen(null)} />
+      <ShareModal walletIds={share} onClose={() => setShare(null)} />
     </div>
+  )
+}
+
+/** Enlace de solo lectura para enseñar saldos a otra persona sin darle acceso a tu cuenta. */
+export function ShareModal({ walletIds, onClose }: { walletIds: string[] | null; onClose: () => void }) {
+  const { wallets, L } = useApp()
+  const [names, setNames] = useState(false)
+  const list = wallets.filter(w => walletIds?.includes(w.id))
+  const link = walletIds ? shareLink(list, names) : ''
+  return (
+    <Modal open={!!walletIds} onClose={onClose} width="max-w-[560px]" title={L('Compartir en solo lectura', 'Share read-only')} subtitle={list.length === 1 ? list[0].name : L(`${list.length} wallets`, `${list.length} wallets`)}
+      footer={<Button variant="primary" size="lg" onClick={onClose}>{L('Hecho', 'Done')}</Button>}>
+      <div className="space-y-4 text-[14px]">
+        <p>{L('Quien abra este enlace verá los saldos y movimientos de estas direcciones, sin poder modificar nada y sin acceder a tu cuenta. En su dispositivo no se guarda nada.', 'Whoever opens this link will see the balances and activity of these addresses, without being able to change anything or access your account. Nothing is saved on their device.')}</p>
+        <Checkbox checked={names} onChange={setNames} label={<span>{L('Incluir los nombres de las wallets', 'Include wallet names')}</span>} />
+        <div className="flex items-center gap-2 rounded-xl border border-line bg-raised/60 p-2.5"><input readOnly value={link} onFocus={e => e.currentTarget.select()} className="min-w-0 flex-1 bg-transparent font-mono text-[12px] outline-none" /><CopyButton value={link} label={L('Copiar enlace', 'Copy link')} /></div>
+        <p className="rounded-xl bg-pending/10 p-3 text-[12.5px]">{L('Importante: el enlace contiene las direcciones públicas. Cualquiera que lo tenga podrá ver estos saldos, así que compártelo solo con quien quieras. Los comentarios de tus movimientos no se incluyen.', 'Important: the link contains the public addresses. Anyone who has it can see these balances, so only share it with people you trust. Your movement comments are not included.')}</p>
+      </div>
+    </Modal>
   )
 }

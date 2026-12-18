@@ -17,6 +17,7 @@ export const PROVIDERS = [
   { name: 'PublicNode', what: 'BNB Chain, Base, Solana (movimientos)' },
   { name: 'mempool.space / blockstream.info', what: 'Bitcoin' },
   { name: 'TronGrid', what: 'Tron' },
+  { name: 'PublicNode (Tron)', what: 'Tron, solo si TronGrid no responde' },
   { name: 'Jupiter', what: 'Solana (saldos)' },
   { name: 'DefiLlama', what: 'Precios' },
   { name: 'Frankfurter (BCE)', what: 'EUR/USD' },

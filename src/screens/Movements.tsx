@@ -1,5 +1,5 @@
-import { Download, ExternalLink, Info, Loader2, RotateCcw, SlidersHorizontal } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Search, Download, ExternalLink, Info, Loader2, RotateCcw, SlidersHorizontal } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { ALL_CHAINS, CHAINS, type ChainId } from '../lib/chains'
 import { dayLong, dt, fiat, money, ymd } from '../lib/format'
 import { useAssetInfo, useMoves, useMoveSourcesInfo, useMoveVisible, type WMove } from '../lib/portfolio'
@@ -8,10 +8,16 @@ import { Addr, ChainPill, CoinLogo, DirBadge, ExplorerLink, fmtAmount, PageTitle
 import { Button, Card, cn, Input, Segmented, Select, Sheet } from '../components/ui'
 import { MoveRow } from './Home'
 
-export interface MoveFilter { wallet: string; chain: 'all' | ChainId; coin: string; dir: 'all' | 'in' | 'out'; from: string; to: string }
-export const EMPTY_FILTER: MoveFilter = { wallet: 'all', chain: 'all', coin: 'all', dir: 'all', from: '', to: '' }
+export interface MoveFilter { wallet: string; chain: 'all' | ChainId; coin: string; dir: 'all' | 'in' | 'out'; from: string; to: string; q?: string }
+export const EMPTY_FILTER: MoveFilter = { wallet: 'all', chain: 'all', coin: 'all', dir: 'all', from: '', to: '', q: '' }
 export function applyFilter(list: WMove[], f: MoveFilter, visible: (m: WMove) => boolean) {
-  return list.filter(m => visible(m) && (f.wallet === 'all' || m.walletId === f.wallet) && (f.chain === 'all' || m.chain === f.chain) && (f.coin === 'all' || m.symbol.toUpperCase() === f.coin) && (f.dir === 'all' || m.dir === f.dir) && (!f.from || ymd(m.ts) >= f.from) && (!f.to || ymd(m.ts) <= f.to))
+  return list.filter(m => visible(m) && (f.wallet === 'all' || m.walletId === f.wallet) && (f.chain === 'all' || m.chain === f.chain) && (f.coin === 'all' || m.symbol.toUpperCase() === f.coin) && (f.dir === 'all' || m.dir === f.dir) && (!f.from || ymd(m.ts) >= f.from) && (!f.to || ymd(m.ts) <= f.to) && matchesText(m, f.q))
+}
+/** Búsqueda libre: comentario, hash o direcciones. */
+function matchesText(m: WMove, q?: string) {
+  const t = (q ?? '').trim().toLowerCase()
+  if (!t) return true
+  return [m.note, m.hash, m.from, m.to, m.symbol].some(x => (x ?? '').toLowerCase().includes(t))
 }
 
 function dayLabel(ts: number, L: (a: string, b: string) => string) {
@@ -19,6 +25,27 @@ function dayLabel(ts: number, L: (a: string, b: string) => string) {
   if (d === today) return L('Hoy', 'Today')
   if (d === yest) return L('Ayer', 'Yesterday')
   return dayLong(ts)
+}
+
+function NoteEditor({ m }: { m: WMove }) {
+  const { setNote, shared, toast, L } = useApp()
+  const [v, setV] = useState(m.note ?? '')
+  useEffect(() => setV(m.note ?? ''), [m.walletId, m.id, m.note])
+  if (shared) return m.note ? <div className="mt-4 rounded-xl bg-raised/60 p-3 text-[14px]">{m.note}</div> : null
+  const dirty = v.trim() !== (m.note ?? '')
+  return (
+    <div className="mt-4">
+      <label className="text-[13px] font-medium" htmlFor="move-note">{L('Comentario', 'Comment')}</label>
+      <textarea id="move-note" value={v} maxLength={200} rows={2} onChange={e => setV(e.target.value)} placeholder={L('Por ejemplo: Pago de factura 2026-118', 'For example: Invoice 2026-118 payment')} className="focus-ring mt-1.5 w-full resize-none rounded-lg border border-line bg-surface p-3 text-[14px] placeholder:text-faint" />
+      <div className="mt-1.5 flex items-center justify-between gap-2 text-[12px] text-muted">
+        <span>{L('Solo lo ves tú. Se guarda con tus wallets (y en tu cuenta, si has iniciado sesión).', 'Only you see it. Saved with your wallets (and in your account, if signed in).')}</span>
+        <span className="flex shrink-0 gap-1.5">
+          {m.note && <Button size="sm" variant="ghost" onClick={() => { setNote(m.walletId, m.id, ''); setV(''); toast({ title: L('Comentario borrado', 'Comment deleted'), kind: 'info' }) }}>{L('Borrar', 'Delete')}</Button>}
+          <Button size="sm" variant="primary" disabled={!dirty} onClick={() => { setNote(m.walletId, m.id, v); toast({ title: L('Comentario guardado', 'Comment saved'), kind: 'ok' }) }}>{L('Guardar', 'Save')}</Button>
+        </span>
+      </div>
+    </div>
+  )
 }
 
 export function MoveDetail({ m, onClose }: { m: WMove | null; onClose: () => void }) {
@@ -39,6 +66,7 @@ export function MoveDetail({ m, onClose }: { m: WMove | null; onClose: () => voi
           <div className="mt-1 text-[14px] text-muted">{cur != null ? <>{fiat(cur, currency, { dp: 2 })} {L('en el momento del movimiento', 'at the time of the transaction')}</> : a.spam ? L('Token sin valor conocido', 'Token with no known value') : L('Valor histórico no disponible', 'Historical value unavailable')}</div>
           {cur == null && a.price != null && <div className="mt-1 rounded-full bg-pending/15 px-3 py-1 text-[12px] text-pending">{L('Con el precio de hoy serían', 'At today’s price it would be')} {money(Number(m.amount) * a.price, currency, { dp: 2 })} {L('(no es el valor histórico)', '(not the historical value)')}</div>}
         </div>
+        <NoteEditor m={m} />
         <div className="mt-4">
           <R k={L('Estado', 'Status')} v={m.status === 'pending' ? <span className="font-medium text-pending">{L('Pendiente de confirmar', 'Pending confirmation')}</span> : m.status === 'failed' ? <span className="font-medium text-out">{L('Fallida', 'Failed')}</span> : <span className="font-medium text-in">{L('Completado', 'Completed')}</span>} />
           <R k="Wallet" v={wallets.find(w => w.id === m.walletId)?.name} />
@@ -81,6 +109,7 @@ export default function Movements() {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Segmented value={f.dir} onChange={v => up({ dir: v })} options={[{ id: 'all', label: L('Todos', 'All') }, { id: 'in', label: L('↓ Entradas', '↓ In') }, { id: 'out', label: L('↑ Salidas', '↑ Out') }]} />
         <Button variant={showF || active ? 'primary' : 'outline'} size="md" onClick={() => setShowF(!showF)}><SlidersHorizontal className="h-4 w-4" />{L('Filtros', 'Filters')}{active > 0 && ` (${active})`}</Button>
+        <div className="relative min-w-[200px] flex-1 sm:max-w-[320px]"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" /><input value={f.q ?? ''} onChange={e => up({ q: e.target.value })} placeholder={L('Buscar comentario, hash o dirección', 'Search comment, hash or address')} className="focus-ring h-10 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-[14px] placeholder:text-faint" /></div>
         {active > 0 && <Button variant="ghost" size="md" onClick={() => setF(EMPTY_FILTER)}><RotateCcw className="h-4 w-4" />{L('Quitar filtros', 'Clear filters')}</Button>}
       </div>
       {showF && (

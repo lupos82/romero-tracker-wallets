@@ -1,31 +1,71 @@
-# Publica automáticamente la app en https://romerowallets.web.app
-# cada vez que se aprueba un cambio en la rama principal (main).
-# Sin claves guardadas: GitHub se identifica ante Google con
-# «Workload Identity Federation» (configuración en el README, apartado «Publicación automática»).
-name: Publicar en Firebase
+# Comprueba la app y la publica en https://romerowallets.web.app.
+# - En cada solicitud de cambios (pull request): compila y pasa las pruebas automáticas.
+# - Al aprobar cambios en main: compila, pasa las pruebas y, SOLO si todo va bien, publica.
+# Sin claves guardadas: GitHub se identifica ante Google con «Workload Identity Federation».
+name: Probar y publicar
 
 on:
   push:
     branches: [main]
-    paths:
-      - 'docs/prueba-v1.1/**'
-      - 'firebase.json'
-      - '.github/workflows/publicar-firebase.yml'
+  pull_request:
   workflow_dispatch: {}
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
-  group: publicar-firebase
+  group: probar-publicar-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  publicar:
+  probar:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Comprobar el código (TypeScript)
+        run: npx tsc --noEmit
+      - name: Compilar
+        run: npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar Playwright
+        run: pip install playwright==1.*
+      - name: Pruebas automáticas (sin red real: APIs y Firebase simulados)
+        run: |
+          (cd dist && python -m http.server 8765 --bind 127.0.0.1 &) 
+          sleep 1
+          CHROME=$(which google-chrome || which google-chrome-stable) E2E_SHOTS=capturas python pruebas/e2e.py
+      - name: Guardar capturas de las pruebas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas
+          path: capturas
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+  publicar:
+    needs: probar
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
       - name: Identificarse ante Google (sin claves)
         uses: google-github-actions/auth@v2
         with:
@@ -33,6 +73,6 @@ jobs:
           service_account: github-deploy@romero-tracker-wallets.iam.gserviceaccount.com
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Publicar en Firebase Hosting
         run: npx --yes firebase-tools@13 deploy --only hosting --project romero-tracker-wallets --non-interactive

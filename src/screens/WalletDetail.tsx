@@ -1,4 +1,4 @@
-import { ArrowLeft, Download, ExternalLink, Info, Loader2, Pencil, Plus, RefreshCw, Trash2, TriangleAlert, X } from 'lucide-react'
+import { ArrowLeft, Download, Share2, ExternalLink, Info, Loader2, Pencil, Plus, RefreshCw, Trash2, TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
 import { CHAINS } from '../lib/chains'
 import { ago, dayLong, money } from '../lib/format'
@@ -7,16 +7,17 @@ import { srcKey, useApp } from '../lib/store'
 import { Addr, ChainDot, CoinLogo, ExplorerLink, fmtAmount, Money, OtherMoney, WalletAvatar } from '../components/brand'
 import { Button, Card, Checkbox, cn, Modal, Segmented } from '../components/ui'
 import { MoveRow } from './Home'
-import { DeleteModal, RenameModal } from './Wallets'
+import { DeleteModal, RenameModal, ShareModal } from './Wallets'
 
 export default function WalletDetail({ id }: { id: string }) {
-  const { go, currency, hideSpam, setHideSpam, hideSmall, setHideSmall, wallets, snaps, refreshWallet, loadMoreMoves, loadingMoves, removeAddress, L } = useApp()
+  const { go, currency, hideSpam, setHideSpam, hideSmall, setHideSmall, wallets, snaps, refreshWallet, loadMoreMoves, loadingMoves, removeAddress, L, shared } = useApp()
   const w = wallets.find(x => x.id === id)
   const [tab, setTab] = useState<'coins' | 'moves'>('coins')
   const [busy, setBusy] = useState(false)
   const [del, setDel] = useState<string | null>(null)
   const [ren, setRen] = useState<string | null>(null)
   const [rmAddr, setRmAddr] = useState<string | null>(null)
+  const [share, setShare] = useState<string[] | null>(null)
   const status = useWalletStatus()
   const info = useAssetInfo()
   const { all, total } = usePortfolio(id)
@@ -40,14 +41,15 @@ export default function WalletDetail({ id }: { id: string }) {
         <div className="flex flex-wrap items-start gap-4">
           <WalletAvatar kind={w.kind} name={w.name} size={56} />
           <div className="min-w-0 flex-1">
-            <h1 className="flex items-center gap-2 text-[24px] font-semibold tracking-tight md:text-[28px]">{w.name}<button onClick={() => setRen(w.id)} className="text-faint hover:text-fg" aria-label={L('Cambiar nombre', 'Rename')}><Pencil className="h-4 w-4" /></button></h1>
+            <h1 className="flex items-center gap-2 text-[24px] font-semibold tracking-tight md:text-[28px]">{w.name}{!shared && <button onClick={() => setRen(w.id)} className="text-faint hover:text-fg" aria-label={L('Cambiar nombre', 'Rename')}><Pencil className="h-4 w-4" /></button>}</h1>
             <div className="mt-3 text-[36px] font-semibold leading-none tracking-tight tnum md:text-[44px]">{nothing ? (s.loading ? <Loader2 className="h-9 w-9 animate-spin text-muted" /> : '—') : money(total, currency, { dp: 2 })}</div>
             <div className="mt-1.5 text-[15px] text-muted">{!nothing && <OtherMoney usd={total} />}{s.updatedAt && <span className="ml-2 text-[13px] text-faint">· {L(`actualizada ${ago(s.updatedAt)}`, `updated ${ago(s.updatedAt)}`)}</span>}</div>
           </div>
           <div className="flex w-full gap-2 sm:w-auto">
             <Button variant="outline" size="lg" className="flex-1 sm:flex-none" disabled={busy || s.loading} onClick={async () => { setBusy(true); await refreshWallet(w.id); setBusy(false) }}><RefreshCw className={cn('h-4 w-4', (busy || s.loading) && 'animate-spin')} />{L('Actualizar', 'Refresh')}</Button>
             <Button variant="outline" size="lg" className="flex-1 sm:flex-none" onClick={() => go('/exportar?wallet=' + w.id)}><Download className="h-4 w-4" />{L('Exportar', 'Export')}</Button>
-            <Button variant="ghost" size="lg" className="px-3 text-out" onClick={() => setDel(w.id)} aria-label={L('Eliminar', 'Delete')}><Trash2 className="h-4 w-4" /></Button>
+            {!shared && <Button variant="outline" size="lg" className="px-3" onClick={() => setShare([w.id])} aria-label={L('Compartir', 'Share')} title={L('Compartir (solo lectura)', 'Share (read-only)')}><Share2 className="h-4 w-4" /></Button>}
+            {!shared && <Button variant="ghost" size="lg" className="px-3 text-out" onClick={() => setDel(w.id)} aria-label={L('Eliminar', 'Delete')}><Trash2 className="h-4 w-4" /></Button>}
           </div>
         </div>
         {s.errors.length > 0 && !s.loading && <div className="mt-5 flex gap-2.5 rounded-xl bg-pending/10 p-3.5 text-[13.5px]"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-pending" /><span>{L('No hemos podido actualizar ahora mismo', 'We could not refresh right now')}: {[...new Set(s.errors.map(k => CHAINS[k.split('|')[0] as keyof typeof CHAINS].name))].join(', ')}. {s.errors.some(k => snaps[k]?.holdings) ? L('Te mostramos los últimos datos guardados de esas redes.', 'We show the last saved data for those networks.') : L('Esas redes no se cuentan en el total (no las mostramos como cero).', 'Those networks are not counted in the total (we do not show them as zero).')} {L('El servicio gratuito puede estar saturado: prueba de nuevo en unos minutos.', 'The free service may be busy: try again in a few minutes.')}</span></div>}
@@ -60,12 +62,12 @@ export default function WalletDetail({ id }: { id: string }) {
               <div key={a.address} className="flex flex-wrap items-center gap-2 rounded-xl bg-raised/60 px-3.5 py-2.5">
                 <Addr value={a.address} n={[10, 8]} />
                 <span className="ml-auto flex flex-wrap gap-1.5">{shown.map(c => <ExplorerLink key={c} chain={c} address={a.address} className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[12px] font-medium text-primary"><ChainDot chain={c} size={14} />{CHAINS[c].explorer.name}<ExternalLink className="h-3 w-3" /></ExplorerLink>)}</span>
-                {w.addresses.length > 1 && <button onClick={() => setRmAddr(a.address)} className="text-faint hover:text-out" aria-label={L('Quitar dirección', 'Remove address')}><X className="h-4 w-4" /></button>}
+                {w.addresses.length > 1 && !shared && <button onClick={() => setRmAddr(a.address)} className="text-faint hover:text-out" aria-label={L('Quitar dirección', 'Remove address')}><X className="h-4 w-4" /></button>}
               </div>
             )
           })}
           <div className="flex flex-wrap items-center gap-3">
-            <button onClick={() => go(`/wallets?modal=add&to=${w.id}`)} className="inline-flex items-center gap-1.5 text-[13px] font-medium text-primary"><Plus className="h-4 w-4" />{L('Añadir otra dirección', 'Add another address')}</button>
+            {!shared && <button onClick={() => go(`/wallets?modal=add&to=${w.id}`)} className="inline-flex items-center gap-1.5 text-[13px] font-medium text-primary"><Plus className="h-4 w-4" />{L('Añadir otra dirección', 'Add another address')}</button>}
             {w.addresses.some(a => a.family === 'btc') && <p className="text-[12.5px] text-muted">{L('Bitcoin: si tu wallet usa varias direcciones, añádelas aquí para ver el saldo completo.', 'Bitcoin: if your wallet uses several addresses, add them here to see the full balance.')}</p>}
           </div>
         </div>
@@ -109,6 +111,7 @@ export default function WalletDetail({ id }: { id: string }) {
       </Card>
       <DeleteModal id={del} onClose={() => setDel(null)} />
       <RenameModal id={ren} onClose={() => setRen(null)} />
+      <ShareModal walletIds={share} onClose={() => setShare(null)} />
       <Modal open={!!rmAddr} onClose={() => setRmAddr(null)} title={L('¿Quitar esta dirección?', 'Remove this address?')} footer={<><Button variant="ghost" size="lg" onClick={() => setRmAddr(null)}>{L('Cancelar', 'Cancel')}</Button><Button variant="danger" size="lg" onClick={() => { removeAddress(w.id, rmAddr!); setRmAddr(null) }}>{L('Quitar', 'Remove')}</Button></>}>
         <p className="break-all font-mono text-[13px]">{rmAddr}</p>
       </Modal>
