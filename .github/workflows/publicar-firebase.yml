@@ -1,6 +1,7 @@
 # Publica automáticamente la app en https://romerowallets.web.app
 # cada vez que se aprueba un cambio en la rama principal (main).
-# Requiere el secreto FIREBASE_SERVICE_ACCOUNT (ver README, apartado «Publicación automática»).
+# Sin claves guardadas: GitHub se identifica ante Google con
+# «Workload Identity Federation» (configuración en el README, apartado «Publicación automática»).
 name: Publicar en Firebase
 
 on:
@@ -14,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: publicar-firebase
@@ -24,18 +26,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Comprobar que existe la clave de Firebase
-        env:
-          KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          if [ -z "$KEY" ]; then
-            echo "::error::Falta el secreto FIREBASE_SERVICE_ACCOUNT. Sigue el README, apartado «Publicación automática»."
-            exit 1
-          fi
-      - name: Publicar en Firebase Hosting
-        uses: FirebaseExtended/action-hosting-deploy@v0
+      - name: Identificarse ante Google (sin claves)
+        uses: google-github-actions/auth@v2
         with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          projectId: romero-tracker-wallets
-          channelId: live
+          workload_identity_provider: projects/266247150811/locations/global/workloadIdentityPools/github/providers/github-repo
+          service_account: github-deploy@romero-tracker-wallets.iam.gserviceaccount.com
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Publicar en Firebase Hosting
+        run: npx --yes firebase-tools@13 deploy --only hosting --project romero-tracker-wallets --non-interactive

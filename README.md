@@ -86,11 +86,8 @@ Todos son públicos, gratuitos y sin clave. Las consultas salen del navegador de
 
 Cada vez que se aprueba un cambio en la rama `main` que toque `docs/prueba-v1.1`, GitHub publica la app en Firebase él solo (pestaña **Actions** del repositorio). También se puede lanzar a mano: **Actions** → **Publicar en Firebase** → **Run workflow**.
 
-Solo hace falta configurarlo una vez:
+Solo hace falta configurarlo una vez. No se guarda ninguna clave: GitHub se identifica ante Google con *Workload Identity Federation* y solo este repositorio puede publicar.
 
-1. Entra en https://console.firebase.google.com y abre el proyecto **romero-tracker-wallets**.
-2. Pulsa el engranaje ⚙️ (arriba a la izquierda) → **Configuración del proyecto** → pestaña **Cuentas de servicio**.
-3. Pulsa **Generar nueva clave privada** → **Generar clave**. Se descarga un archivo `.json`.
-4. En GitHub, en este repositorio: **Settings** → **Secrets and variables** → **Actions** → **New repository secret**.
-5. En **Name** escribe `FIREBASE_SERVICE_ACCOUNT` y en **Secret** pega todo el contenido del archivo `.json`. Pulsa **Add secret**.
-6. Borra el archivo `.json` de tu ordenador: es una clave de acceso a tu proyecto y no debe compartirse.
+1. Abre https://console.cloud.google.com/?project=romero-tracker-wallets&cloudshell=true (se abre una terminal en el navegador, abajo).
+2. Pega el bloque de comandos de `pruebas/configurar-publicacion.sh` y pulsa Enter. Si pide autorizar, pulsa **Autorizar**.
+3. Cuando termine con «LISTO», ya está: los siguientes cambios aprobados en `main` se publican solos.
