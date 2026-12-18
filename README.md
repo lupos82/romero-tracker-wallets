@@ -79,3 +79,18 @@ Todos son públicos, gratuitos y sin clave. Las consultas salen del navegador de
 - La aplicación es exclusivamente de consulta. Nunca pide claves privadas, frases semilla, contraseñas, firmas ni permisos.
 - No hay cuentas de usuario, ni base de datos externa, ni analítica, ni cookies de seguimiento.
 - Las direcciones públicas se envían a los servicios de la tabla para poder consultarlas. Los nombres que pones a tus wallets nunca salen del navegador.
+
+---
+
+## Publicación automática en Firebase (romerowallets.web.app)
+
+Cada vez que se aprueba un cambio en la rama `main` que toque `docs/prueba-v1.1`, GitHub publica la app en Firebase él solo (pestaña **Actions** del repositorio). También se puede lanzar a mano: **Actions** → **Publicar en Firebase** → **Run workflow**.
+
+Solo hace falta configurarlo una vez:
+
+1. Entra en https://console.firebase.google.com y abre el proyecto **romero-tracker-wallets**.
+2. Pulsa el engranaje ⚙️ (arriba a la izquierda) → **Configuración del proyecto** → pestaña **Cuentas de servicio**.
+3. Pulsa **Generar nueva clave privada** → **Generar clave**. Se descarga un archivo `.json`.
+4. En GitHub, en este repositorio: **Settings** → **Secrets and variables** → **Actions** → **New repository secret**.
+5. En **Name** escribe `FIREBASE_SERVICE_ACCOUNT` y en **Secret** pega todo el contenido del archivo `.json`. Pulsa **Add secret**.
+6. Borra el archivo `.json` de tu ordenador: es una clave de acceso a tu proyecto y no debe compartirse.

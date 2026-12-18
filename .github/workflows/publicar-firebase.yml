@@ -1,0 +1,41 @@
+# Publica automáticamente la app en https://romerowallets.web.app
+# cada vez que se aprueba un cambio en la rama principal (main).
+# Requiere el secreto FIREBASE_SERVICE_ACCOUNT (ver README, apartado «Publicación automática»).
+name: Publicar en Firebase
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/prueba-v1.1/**'
+      - 'firebase.json'
+      - '.github/workflows/publicar-firebase.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar-firebase
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Comprobar que existe la clave de Firebase
+        env:
+          KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::Falta el secreto FIREBASE_SERVICE_ACCOUNT. Sigue el README, apartado «Publicación automática»."
+            exit 1
+          fi
+      - name: Publicar en Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: romero-tracker-wallets
+          channelId: live
