@@ -63,14 +63,31 @@
     if(c==='permission-denied'||c==='firestore/permission-denied') return tr('Acceso denegado. Revisa las reglas de Firestore.','Permission denied. Check Firestore rules.');
     if(c==='wallet-limit') return tr('Límite de 200 wallets o 500 direcciones alcanzado.','Limit of 200 wallets or 500 addresses reached.');
     if(c==='wallet-invalid') return tr('Hay una dirección o wallet no válida. Revisa la copia o la lista.','Invalid wallet or address. Check the list or backup.');
+    if(c==='auth/email-already-in-use') return tr('Ya existe una cuenta con ese correo. Pulsa «Entrar».','An account with that email already exists. Use «Sign in».');
+    if(c==='auth/invalid-credential'||c==='auth/wrong-password'||c==='auth/user-not-found'||c==='auth/invalid-login-credentials') return tr('Correo o contraseña incorrectos.','Wrong email or password.');
+    if(c==='auth/invalid-email') return tr('El correo no es válido.','Invalid email address.');
+    if(c==='auth/missing-password') return tr('Escribe la contraseña.','Enter your password.');
+    if(c==='auth/weak-password'||c==='auth/password-does-not-meet-requirements'||c==='weak-password') return tr('La contraseña debe tener al menos 8 caracteres, con mayúsculas, minúsculas y números.','Password must be at least 8 characters with uppercase, lowercase and numbers.');
+    if(c==='auth/too-many-requests') return tr('Demasiados intentos. Espera unos minutos y vuelve a probar.','Too many attempts. Wait a few minutes and try again.');
+    if(c==='auth/operation-not-allowed') return tr('El acceso con correo y contraseña no está activado en Firebase.','Email/password sign-in is not enabled in Firebase.');
+    if(c==='auth/network-request-failed') return tr('Sin conexión. Revisa internet y vuelve a probar.','No connection. Check your internet and retry.');
+    if(c==='password-mismatch') return tr('Las dos contraseñas no coinciden.','The two passwords do not match.');
     return tr('No se pudo conectar o sincronizar. Reintenta sin borrar tus datos.','Connection or sync failed. Retry without deleting your data.');
   };
+  /* Contraseña: mínimo 8 caracteres, con mayúsculas, minúsculas y números. */
+  const passRules = p => [
+    [p.length>=8, tr('Al menos 8 caracteres','At least 8 characters')],
+    [/[A-Z]/.test(p), tr('Una letra mayúscula','An uppercase letter')],
+    [/[a-z]/.test(p), tr('Una letra minúscula','A lowercase letter')],
+    [/[0-9]/.test(p), tr('Un número','A number')],
+  ];
+  const passOk = p => passRules(p).every(r => r[0]);
   function paint() {
     if(!bar)return;
     primary.hidden=secondary.hidden=retry.hidden=true;
     if(status==='boot'){ label.textContent=tr('Comprobando sesión…','Checking session…'); detail.textContent=''; return; }
     if(scope==='cloud'){
-      label.textContent=email || tr('Cuenta de Google','Google account');
+      label.textContent=email || tr('Tu cuenta','Your account');
       if(status==='loading'){detail.textContent=tr('Recuperando tus wallets…','Loading your wallets…');}
       else if(status==='load-error'){ detail.textContent=error; retry.hidden=false; retry.textContent=tr('Reintentar','Retry'); }
       else if(conflict){detail.textContent=tr('Cambios en otro dispositivo. Descarga una copia antes de recargar.','Changes on another device. Download a backup before reloading.'); retry.hidden=false; retry.textContent=tr('Recargar desde la nube','Reload from cloud'); }
@@ -81,7 +98,7 @@
     } else if(scope==='guest'){
       label.textContent=tr('Modo invitado','Guest mode');
       detail.textContent=error||tr('Wallets guardadas en este navegador','Wallets saved in this browser');
-      if(guestEnabled){ primary.hidden=false; primary.textContent=tr('Acceder con Google','Sign in with Google'); }
+      if(guestEnabled){ primary.hidden=false; primary.textContent=tr('Acceder o crear cuenta','Sign in or sign up'); }
       else if(configured&&webOrigin){ retry.hidden=false; retry.textContent=tr('Reintentar conexión','Retry connection'); }
       else if(!configured){detail.textContent=tr('Guardado local · Sincronización pendiente de configurar','Local storage · Cloud sync not configured');}
       else {detail.textContent=tr('Abre la web HTTPS para iniciar sesión.','Open the HTTPS website to sign in.');}
@@ -138,11 +155,84 @@
       }catch(e){pending=true;if(e?.message==='revision-conflict'){conflict=true;error='';}else error=errorText(e);return false;}
     })();paint();const ok=await inflight;inflight=null;paint();if(ok&&pending&&!locked) return flush();return ok;
   }
-  async function login(){
-    if(busy||!guestEnabled||!auth)return;
+  function guestOk(){
     let guestCount=0;try{guestCount=parse(readGuest('wallets'),[]).length||0;}catch{}
-    if(guestCount&&!confirm(tr('Las wallets de invitado se mantienen separadas. Para llevarlas a tu cuenta, descarga una copia desde Configuración e impórtala después de iniciar sesión. ¿Continuar?','Guest wallets stay separate. To move them, download a backup in Settings and import it after signing in. Continue?')))return;
-    busy=true;error='';paint();try{const p=new authAPI.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});await authAPI.signInWithPopup(auth,p);if(!locked)reloadClean();}catch(e){busy=false;setStatus('ready',errorText(e));}
+    return !guestCount||confirm(tr('Las wallets de invitado se mantienen separadas. Para llevarlas a tu cuenta, descarga una copia desde Configuración e impórtala después de iniciar sesión. ¿Continuar?','Guest wallets stay separate. To move them, download a backup in Settings and import it after signing in. Continue?'));
+  }
+  function login(){ if(busy||!guestEnabled||!auth)return; openDialog(); }
+  async function loginGoogle(){
+    if(busy||!guestEnabled||!auth||!guestOk())return;
+    busy=true;error='';paint();dlgBusy(true);
+    try{const p=new authAPI.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});await authAPI.signInWithPopup(auth,p);if(!locked)reloadClean();}
+    catch(e){busy=false;dlgBusy(false);dlgError(errorText(e));paint();}
+  }
+  async function loginEmail(mode,mail,pass,pass2){
+    if(busy||!guestEnabled||!auth)return;
+    mail=(mail||'').trim();
+    if(mode==='signup'){ if(!passOk(pass))return dlgError(errorText({code:'weak-password'})); if(pass!==pass2)return dlgError(errorText({code:'password-mismatch'})); }
+    if(!guestOk())return;
+    busy=true;error='';paint();dlgBusy(true);
+    try{
+      if(mode==='signup'){ const cred=await authAPI.createUserWithEmailAndPassword(auth,mail,pass); try{await authAPI.sendEmailVerification(cred.user);}catch{} }
+      else await authAPI.signInWithEmailAndPassword(auth,mail,pass);
+      if(!locked)reloadClean();
+    }catch(e){busy=false;dlgBusy(false);dlgError(errorText(e));paint();}
+  }
+  async function resetPassword(mail){
+    mail=(mail||'').trim();
+    if(!mail)return dlgError(tr('Escribe tu correo y vuelve a pulsar «¿Has olvidado tu contraseña?».','Enter your email and press «Forgot your password?» again.'));
+    dlgBusy(true);
+    try{await authAPI.sendPasswordResetEmail(auth,mail);dlgInfo(tr('Si existe una cuenta con ese correo, te hemos enviado un enlace para cambiar la contraseña. Revisa también el correo no deseado.','If an account exists for that email, we sent a link to reset the password. Check your spam folder too.'));}
+    catch(e){dlgError(errorText(e));}
+    dlgBusy(false);
+  }
+  /* Ventana de acceso: Google o correo + contraseña (entrar / crear cuenta). */
+  let dlg, dlgMode='signin', dlgEls={};
+  function dlgError(t){ if(!dlg)return; dlgEls.msg.textContent=t||''; dlgEls.msg.dataset.kind='error'; }
+  function dlgInfo(t){ if(!dlg)return; dlgEls.msg.textContent=t||''; dlgEls.msg.dataset.kind='info'; }
+  function dlgBusy(b){ if(!dlg)return; dlg.querySelectorAll('button,input').forEach(x=>{ if(!x.classList.contains('rtw-dlg-close')) x.disabled=b; }); }
+  function el(tag,attrs={},kids=[]){const e=document.createElement(tag);for(const[k,v] of Object.entries(attrs)){if(k==='text')e.textContent=v;else if(k==='class')e.className=v;else e.setAttribute(k,v);}for(const c of kids)e.append(c);return e;}
+  function renderRules(){
+    const p=dlgEls.pass.value; dlgEls.rules.replaceChildren(...passRules(p).map(([ok,t])=>el('li',{class:ok?'ok':'',text:(ok?'✓ ':'○ ')+t})));
+  }
+  function setMode(m){
+    dlgMode=m; const up=m==='signup';
+    dlgEls.tabIn.setAttribute('aria-selected',String(!up)); dlgEls.tabUp.setAttribute('aria-selected',String(up));
+    dlgEls.pass2Wrap.hidden=!up; dlgEls.rules.hidden=!up; dlgEls.forgot.hidden=up;
+    dlgEls.pass.autocomplete=up?'new-password':'current-password';
+    dlgEls.submit.textContent=up?tr('Crear cuenta','Create account'):tr('Entrar','Sign in');
+    dlgError(''); renderRules();
+  }
+  function openDialog(){
+    if(!dlg){
+      dlg=el('dialog',{id:'rtw-auth','aria-label':tr('Acceder','Sign in')});
+      const close=el('button',{type:'button',class:'rtw-dlg-close','aria-label':tr('Cerrar','Close'),text:'×'});close.addEventListener('click',()=>dlg.close());
+      const title=el('h2',{text:tr('Accede a tu cuenta','Access your account')});
+      const sub=el('p',{class:'rtw-dlg-sub',text:tr('Tus wallets se sincronizan entre tus dispositivos. Solo guardamos nombres y direcciones públicas, nunca claves.','Your wallets sync across your devices. We only store names and public addresses, never keys.')});
+      const g=el('button',{type:'button',class:'rtw-dlg-google',text:tr('Continuar con Google','Continue with Google')});g.addEventListener('click',loginGoogle);
+      const sep=el('div',{class:'rtw-dlg-sep',text:tr('o con correo y contraseña','or with email and password')});
+      const tabIn=el('button',{type:'button',role:'tab',text:tr('Entrar','Sign in')}), tabUp=el('button',{type:'button',role:'tab',text:tr('Crear cuenta','Create account')});
+      tabIn.addEventListener('click',()=>setMode('signin'));tabUp.addEventListener('click',()=>setMode('signup'));
+      const tabs=el('div',{class:'rtw-dlg-tabs',role:'tablist'},[tabIn,tabUp]);
+      const mail=el('input',{type:'email',required:'',autocomplete:'email',placeholder:tr('tu@correo.com','you@email.com'),maxlength:'254'});
+      const pass=el('input',{type:'password',required:'',autocomplete:'current-password',placeholder:tr('Contraseña','Password'),maxlength:'128'});
+      const pass2=el('input',{type:'password',autocomplete:'new-password',placeholder:tr('Repite la contraseña','Repeat password'),maxlength:'128'});
+      const show=el('label',{class:'rtw-dlg-show'},[el('input',{type:'checkbox'}),document.createTextNode(' '+tr('Mostrar contraseña','Show password'))]);
+      show.firstChild.addEventListener('change',e=>{const t=e.target.checked?'text':'password';pass.type=t;pass2.type=t;});
+      const pass2Wrap=el('label',{},[el('span',{text:tr('Repite la contraseña','Repeat password')}),pass2]);
+      const rules=el('ul',{class:'rtw-dlg-rules'});
+      const forgot=el('button',{type:'button',class:'rtw-dlg-link',text:tr('¿Has olvidado tu contraseña?','Forgot your password?')});forgot.addEventListener('click',()=>resetPassword(mail.value));
+      const msg=el('p',{class:'rtw-dlg-msg',role:'status'});
+      const submit=el('button',{type:'submit',class:'rtw-dlg-submit'});
+      const form=el('form',{novalidate:''},[el('label',{},[el('span',{text:tr('Correo electrónico','Email')}),mail]),el('label',{},[el('span',{text:tr('Contraseña','Password')}),pass]),pass2Wrap,rules,show,msg,submit,forgot]);
+      form.addEventListener('submit',e=>{e.preventDefault();loginEmail(dlgMode,mail.value,pass.value,pass2.value);});
+      pass.addEventListener('input',renderRules);
+      dlg.append(close,title,sub,g,sep,tabs,form);
+      dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close();});
+      document.body.append(dlg);
+      dlgEls={tabIn,tabUp,mail,pass,pass2,pass2Wrap,rules,forgot,msg,submit};
+    }
+    setMode('signin'); dlgBusy(false); dlg.showModal(); dlgEls.mail.focus();
   }
   async function logout(){
     if(busy||!auth)return;

@@ -1,0 +1,10 @@
+{
+  "hosting": {
+    "site": "romerowallets",
+    "public": "docs/prueba-v1.1",
+    "ignore": ["firebase.json", "**/.*"],
+    "headers": [
+      { "source": "**/*.@(html|js|css)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+    ]
+  }
+}
