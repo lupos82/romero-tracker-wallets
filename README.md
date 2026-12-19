@@ -7,7 +7,7 @@ Visor gratuito de criptomonedas **solo de consulta**: pegas la dirección públi
 - Nunca pide claves privadas, frases semilla, contraseñas de wallets ni firmas. Sin anuncios ni rastreadores.
 - Coste: 0 €. Los datos salen de servicios públicos gratuitos que no piden clave.
 
-Redes: Ethereum, Polygon, BNB Chain, Arbitrum, Optimism, Base, Avalanche, Bitcoin, Tron y Solana.
+Redes: Ethereum, Polygon, BNB Chain, Arbitrum, Optimism, Base, Avalanche, Hyperliquid, XDC, Bitcoin, Tron, Solana, XRP Ledger, Stellar, Internet Computer (ICP), XPR Network y Qubic.
 
 ## Funciones
 
@@ -61,6 +61,13 @@ Estructura: `src/` (app React + TypeScript + Tailwind), `public/` (cuenta opcion
 | Bitcoin | mempool.space (respaldo: blockstream.info) |
 | Tron | TronGrid (respaldo de saldos: PublicNode) |
 | Solana (saldos / movimientos) | Jupiter / PublicNode |
+| XRP Ledger | xrplcluster.com |
+| Stellar | Horizon (Stellar Development Foundation) |
+| Internet Computer | ledger-api.internetcomputer.org (DFINITY) |
+| Hyperliquid | api.hyperliquid.xyz (HyperCore) y rpc.hyperliquid.xyz (HyperEVM) |
+| XPR Network | proton.eosusa.io (nodo e historial Hyperion) |
+| XDC Network | rpc.xinfin.network (solo saldo) |
+| Qubic | rpc.qubic.org |
 | Precios actuales e históricos | DefiLlama |
 | Cambio EUR/USD | Frankfurter (Banco Central Europeo) |
 
@@ -69,6 +76,8 @@ Estructura: `src/` (app React + TypeScript + Tailwind), `public/` (cuenta opcion
 - **BNB Chain y Base:** solo la moneda principal y los tokens más habituales; sin historial de movimientos (no hay fuente gratuita sin registro).
 - **Solana:** saldos completos; movimientos solo de los últimos 2-3 días.
 - **Bitcoin:** si la wallet usa varias direcciones, hay que añadirlas todas.
+- **XDC:** solo saldo de XDC, sin historial (no hay fuente gratuita sin clave).
+- **Hyperliquid:** saldo de contado (HYPE, USDC…), HYPE en staking, valor de la cuenta de futuros y HYPE en HyperEVM; el historial muestra depósitos, retiradas y envíos.
 - **Tron:** si TronGrid está saturado se usa PublicNode para los saldos (TRX y tokens oficiales o ya vistos); el historial depende de TronGrid.
 - Si una red no responde, la app no muestra cero: enseña los últimos datos guardados o avisa de que el total está incompleto.
 

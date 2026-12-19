@@ -46,6 +46,13 @@ function topics(L: L): Topic[] {
           L('Empieza por bc1…, 1… o 3… → Bitcoin.', 'Starts with bc1…, 1… or 3… → Bitcoin.'),
           L('Empieza por T… → Tron (por ejemplo, USDT en Tron).', 'Starts with T… → Tron (e.g. USDT on Tron).'),
           L('Letras y números sin prefijo (32-44 caracteres) → Solana.', 'Letters and numbers with no prefix (32-44 characters) → Solana.'),
+          L('Empieza por r… → XRP Ledger (XRP y tokens como RLUSD).', 'Starts with r… → XRP Ledger (XRP and tokens such as RLUSD).'),
+          L('Empieza por G… (56 caracteres) → Stellar (XLM, USDC, EURC, SHX…).', 'Starts with G… (56 characters) → Stellar (XLM, USDC, EURC, SHX…).'),
+          L('64 letras y números, o grupos de 5 letras con guiones → Internet Computer (ICP).', '64 letters and numbers, or groups of 5 letters with dashes → Internet Computer (ICP).'),
+          L('60 letras mayúsculas → Qubic.', '60 uppercase letters → Qubic.'),
+          L('Un nombre corto en minúsculas (hasta 12 caracteres, p. ej. «vicente») → XPR Network.', 'A short lowercase name (up to 12 characters, e.g. "vicente") → XPR Network.'),
+          L('Empieza por xdc… → XDC Network (también vale con 0x…).', 'Starts with xdc… → XDC Network (0x… works too).'),
+          L('Hyperliquid usa tu dirección 0x…: verás tu HYPE y USDC de contado, el HYPE en staking y tu cuenta de futuros.', 'Hyperliquid uses your 0x… address: you will see spot HYPE and USDC, staked HYPE and your perps account.'),
         ] },
         { kind: 'steps', title: L('Dónde encontrar tu dirección', 'Where to find your address'), items: [
           L('Abre tu wallet (MetaMask, Ledger Live, Trust Wallet, Phantom…).', 'Open your wallet (MetaMask, Ledger Live, Trust Wallet, Phantom…).'),
@@ -53,7 +60,7 @@ function topics(L: L): Topic[] {
           L('Copia la dirección y pégala en la app. En la ventana de añadir tienes una ayuda paso a paso para cada wallet («¿Dónde encuentro mi dirección?»).', 'Copy the address and paste it into the app. The add window has step-by-step help for each wallet ("Where do I find my address?").'),
         ] },
         { kind: 'list', title: L('Redes compatibles con Ethereum: elige cómo buscar', 'Ethereum-compatible networks: choose how to search'), items: [
-          L('«En todas (recomendado)»: busca en las 7 redes y muestra las que tienen saldo.', '"All of them (recommended)": checks the 7 networks and shows those with a balance.'),
+          L('«En todas (recomendado)»: busca en las 9 redes compatibles (incluidas Hyperliquid y XDC) y muestra las que tienen saldo.', '"All of them (recommended)": checks the 9 compatible networks (including Hyperliquid and XDC) and shows those with a balance.'),
           L('«Elegir yo»: solo si sabes exactamente en qué redes tienes fondos.', '"Let me choose": only if you know exactly which networks hold your funds.'),
         ] },
         { kind: 'warn', text: L('Bitcoin: una wallet suele usar varias direcciones. Si el saldo no cuadra, añade las demás direcciones a la misma wallet (Mis wallets → ⋯ → Añadir dirección).', 'Bitcoin: a wallet usually uses several addresses. If the balance does not match, add the other addresses to the same wallet (My wallets → ⋯ → Add address).') },
@@ -208,7 +215,8 @@ function topics(L: L): Topic[] {
       intro: L('Respuestas a las dudas más comunes y limitaciones de los servicios gratuitos.', 'Answers to common questions and limits of the free services.'),
       blocks: [
         { kind: 'list', title: L('¿Por qué no veo…?', 'Why can’t I see…?'), items: [
-          L('Movimientos en BNB Chain o Base: no hay un servicio gratuito sin registro que los ofrezca. Solo se ven la moneda principal y los tokens más habituales.', 'Activity on BNB Chain or Base: no free service without sign-up offers it. Only the main coin and the most common tokens are shown.'),
+          L('Movimientos en BNB Chain, Base o XDC: no hay un servicio gratuito sin registro que los ofrezca. En BNB Chain y Base se ven la moneda principal y los tokens más habituales; en XDC, la moneda principal.', 'Activity on BNB Chain, Base or XDC: no free service without sign-up offers it. BNB Chain and Base show the main coin and the most common tokens; XDC shows the main coin.'),
+          L('XRP: el saldo incluye la reserva mínima que exige la red (unos pocos XRP que no se pueden enviar).', 'XRP: the balance includes the minimum reserve required by the network (a few XRP that cannot be sent).'),
           L('Movimientos antiguos de Solana: el servicio gratuito solo guarda los últimos 2-3 días. Los saldos sí son completos.', 'Older Solana activity: the free service only keeps the last 2-3 days. Balances are complete.'),
           L('Todo mi Bitcoin: añade todas las direcciones de tu wallet a la misma wallet.', 'All my Bitcoin: add all your wallet’s addresses to the same wallet.'),
           L('Un token que tengo: puede estar oculto por no tener precio fiable o por ser un saldo menor de 1. Desactiva los filtros en Configuración para verlo.', 'A token I hold: it may be hidden for having no reliable price or being under 1. Turn off the filters in Settings to see it.'),

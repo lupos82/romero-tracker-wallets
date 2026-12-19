@@ -61,6 +61,11 @@ def handle(url, method, body):
         if p.endswith('/transactions/trc20'): return {'data': [{'transaction_id': 'dd' * 32, 'block_timestamp': (NOW - 86400 * 20) * 1000, 'from': 'TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf', 'to': TRX, 'value': '1000000000', 'token_info': {'symbol': 'USDT', 'address': USDT_TRON, 'decimals': 6, 'name': 'Tether USD'}}], 'meta': {}}
         if p.endswith('/transactions'): return {'data': [], 'meta': {}}
         return {'data': [{'balance': 40000000, 'trc20': [{USDT_TRON: '1000000000'}]}]}
+    if h == 'api.hyperliquid.xyz':
+        t = json.loads(body).get('type')
+        return {'balances': []} if t == 'spotClearinghouseState' else [] if t == 'userNonFundingLedgerUpdates' else {}
+    if h in ('rpc.hyperliquid.xyz', 'rpc.xinfin.network'):
+        r = json.loads(body); return {'jsonrpc': '2.0', 'id': r.get('id', 1), 'result': '0x0'}
     if h == 'lite-api.jup.ag': return {}
     if h == 'solana-rpc.publicnode.com':
         r = json.loads(body); return {'jsonrpc': '2.0', 'id': 1, 'result': [] if r['method'] == 'getSignaturesForAddress' else 1}

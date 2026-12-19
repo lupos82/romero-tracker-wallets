@@ -1,6 +1,6 @@
 import { CheckCircle2, ChevronDown, ClipboardPaste, HelpCircle, Loader2, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2, TriangleAlert, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { CHAINS, chainsForFamily, detectAddress, EVM_CHAINS, type ChainId, type Family } from '../lib/chains'
+import { CHAINS, chainsForFamily, detectAddress, EVM_CHAINS, normalizeAddress, type ChainId, type Family } from '../lib/chains'
 import { ago, short } from '../lib/format'
 import { useAssetInfo, usePortfolio, useWalletStatus } from '../lib/portfolio'
 import { KIND_LABEL, srcKey, useApp, type WalletKind } from '../lib/store'
@@ -9,13 +9,18 @@ import { Button, Card, Checkbox, cn, CopyButton, Input, Modal, Popover } from '.
 import { shareLink } from '../lib/share'
 import { Share2 } from 'lucide-react'
 
-const FAM_LABEL: Record<Family, [string, string]> = { evm: ['Ethereum y redes compatibles', 'Ethereum and compatible networks'], btc: ['Bitcoin', 'Bitcoin'], tron: ['Tron', 'Tron'], sol: ['Solana', 'Solana'] }
+const FAM_LABEL: Record<Family, [string, string]> = { evm: ['Ethereum y redes compatibles', 'Ethereum and compatible networks'], btc: ['Bitcoin', 'Bitcoin'], tron: ['Tron', 'Tron'], sol: ['Solana', 'Solana'], xrp: ['XRP Ledger', 'XRP Ledger'], xlm: ['Stellar', 'Stellar'], icp: ['Internet Computer', 'Internet Computer'], xpr: ['XPR Network (nombre de cuenta)', 'XPR Network (account name)'], qubic: ['Qubic', 'Qubic'] }
 
 const HELP: Record<string, [string[], string[]]> = {
   Ledger: [['Abre Ledger Live y entra en «Cuentas».', 'Elige la cuenta (por ejemplo, Bitcoin) y pulsa «Recibir».', 'Copia la dirección que aparece. Es pública: puedes compartirla sin riesgo.'], ['Open Ledger Live and go to "Accounts".', 'Choose the account (e.g. Bitcoin) and tap "Receive".', 'Copy the address shown. It is public: sharing it is safe.']],
   MetaMask: [['Abre MetaMask.', 'Pulsa el nombre de tu cuenta en la parte superior: se copia la dirección (empieza por 0x).', 'La misma dirección sirve para Ethereum, Polygon, Base, BNB Chain y el resto de redes compatibles.'], ['Open MetaMask.', 'Tap your account name at the top: the address (starting with 0x) is copied.', 'The same address works for Ethereum, Polygon, Base, BNB Chain and other compatible networks.']],
   'Trust Wallet': [['Abre Trust Wallet y pulsa «Recibir».', 'Elige la criptomoneda (por ejemplo, USDT en Tron).', 'Pulsa «Copiar».'], ['Open Trust Wallet and tap "Receive".', 'Choose the coin (e.g. USDT on Tron).', 'Tap "Copy".']],
   Phantom: [['Abre Phantom.', 'Pulsa el nombre de la cuenta o «Recibir».', 'Copia la dirección de Solana.'], ['Open Phantom.', 'Tap the account name or "Receive".', 'Copy the Solana address.']],
+  'Xaman (XRP)': [['Abre Xaman.', 'Pulsa tu cuenta en la parte superior.', 'Copia la dirección (empieza por «r»).'], ['Open Xaman.', 'Tap your account at the top.', 'Copy the address (starts with "r").']],
+  'LOBSTR (Stellar)': [['Abre LOBSTR y pulsa «Recibir».', 'Copia la dirección (empieza por «G»).', 'Sirve también para ver USDC, EURC o SHX de Stellar.'], ['Open LOBSTR and tap "Receive".', 'Copy the address (starts with "G").', 'It also shows Stellar USDC, EURC or SHX.']],
+  'NNS / Plug (ICP)': [['En el NNS: «Tokens» → «Internet Computer» → «Recibir».', 'Copia el «ID de cuenta» (64 letras y números) o tu «principal» (grupos de 5 letras con guiones).', 'Los dos sirven.'], ['In the NNS: "Tokens" → "Internet Computer" → "Receive".', 'Copy the "Account ID" (64 letters and numbers) or your "principal" (groups of 5 letters with dashes).', 'Either works.']],
+  'WebAuth (XPR)': [['En XPR Network la dirección es tu nombre de cuenta.', 'Ábrelo en WebAuth: aparece arriba, por ejemplo «vicente» (sin la @).', 'Escríbelo tal cual, en minúsculas.'], ['On XPR Network the address is your account name.', 'Open WebAuth: it appears at the top, e.g. "vicente" (without the @).', 'Type it as is, in lowercase.']],
+  'Qubic Wallet': [['Abre tu Qubic Wallet.', 'Copia tu «ID» o dirección pública: son 60 letras mayúsculas.', 'Nunca copies el «seed».'], ['Open your Qubic Wallet.', 'Copy your public "ID" or address: 60 uppercase letters.', 'Never copy the "seed".']],
   Trezor: [['Abre Trezor Suite y elige la cuenta.', 'Pulsa «Recibir» y confirma en el dispositivo.', 'Copia la dirección mostrada.'], ['Open Trezor Suite and choose the account.', 'Tap "Receive" and confirm on the device.', 'Copy the address shown.']],
 }
 
@@ -31,7 +36,7 @@ export function AddWalletModal({ open, onClose, toWallet }: { open: boolean; onC
   const [help, setHelp] = useState<string | null>(null)
   const [step, setStep] = useState<'form' | 'sync' | 'done'>('form')
   const [savedId, setSavedId] = useState<string | null>(null)
-  const a = addr.trim()
+  const a = normalizeAddress(addr)
   const fam = detectAddress(a)
   const dup = wallets.some(w => w.addresses.some(x => x.address.toLowerCase() === a.toLowerCase()))
   const nets: ChainId[] = fam === 'evm' ? (mode === 'auto' ? EVM_CHAINS : EVM_CHAINS.filter(c => picked.has(c))) : fam ? chainsForFamily(fam) : []
@@ -67,7 +72,7 @@ export function AddWalletModal({ open, onClose, toWallet }: { open: boolean; onC
           <div>
             <div className="mb-2 text-[14px] font-medium">{target ? L('Pega la dirección pública', 'Paste the public address') : L('2. Pega la dirección pública', '2. Paste the public address')}</div>
             <div className="relative">
-              <input value={addr} onChange={e => setAddr(e.target.value)} spellCheck={false} autoComplete="off" placeholder={L('Empieza por 0x…, bc1…, T… o similar', 'Starts with 0x…, bc1…, T… or similar')} className="focus-ring h-12 w-full rounded-lg border border-line bg-surface pl-3 pr-28 font-mono text-[14px] placeholder:font-sans placeholder:text-faint" />
+              <input value={addr} onChange={e => setAddr(e.target.value)} spellCheck={false} autoComplete="off" placeholder={L('0x…, bc1…, T…, r…, G…, xdc… o similar', '0x…, bc1…, T…, r…, G…, xdc… or similar')} className="focus-ring h-12 w-full rounded-lg border border-line bg-surface pl-3 pr-28 font-mono text-[14px] placeholder:font-sans placeholder:text-faint" />
               {navigator.clipboard?.readText && <Button size="sm" variant="secondary" className="absolute right-2 top-2" onClick={() => navigator.clipboard.readText().then(t => setAddr(t.trim())).catch(() => {})}><ClipboardPaste className="h-4 w-4" />{L('Pegar', 'Paste')}</Button>}
             </div>
             <div className="mt-2 min-h-[22px] text-[13px]">
@@ -87,11 +92,11 @@ export function AddWalletModal({ open, onClose, toWallet }: { open: boolean; onC
             <div>
               <div className="mb-2 text-[14px] font-medium">{target ? '' : '3. '}{L('¿En qué redes la buscamos?', 'Which networks should we check?')}</div>
               <div className="grid gap-2 sm:grid-cols-2">
-                <button onClick={() => setMode('auto')} className={cn('rounded-xl border p-3 text-left', mode === 'auto' ? 'border-primary bg-primary/[.06]' : 'border-line')}><div className="text-[14px] font-medium">{L('En todas (recomendado)', 'All of them (recommended)')}</div><div className="text-[12.5px] text-muted">{L('Buscamos en las 7 redes compatibles y mostramos las que tengan saldo.', 'We check the 7 compatible networks and show those with a balance.')}</div></button>
+                <button onClick={() => setMode('auto')} className={cn('rounded-xl border p-3 text-left', mode === 'auto' ? 'border-primary bg-primary/[.06]' : 'border-line')}><div className="text-[14px] font-medium">{L('En todas (recomendado)', 'All of them (recommended)')}</div><div className="text-[12.5px] text-muted">{L(`Buscamos en las ${EVM_CHAINS.length} redes compatibles y mostramos las que tengan saldo.`, `We check the ${EVM_CHAINS.length} compatible networks and show those with a balance.`)}</div></button>
                 <button onClick={() => setMode('pick')} className={cn('rounded-xl border p-3 text-left', mode === 'pick' ? 'border-primary bg-primary/[.06]' : 'border-line')}><div className="text-[14px] font-medium">{L('Elegir yo', 'Let me choose')}</div><div className="text-[12.5px] text-muted">{L('Si sabes exactamente dónde tienes tus fondos.', 'If you know exactly where your funds are.')}</div></button>
               </div>
               {mode === 'pick' && <div className="mt-3 flex flex-wrap gap-2">{EVM_CHAINS.map(c => <button key={c} onClick={() => setPicked(s => { const n = new Set(s); n.has(c) ? n.delete(c) : n.add(c); return n })} className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px]', picked.has(c) ? 'border-primary bg-primary/10 font-medium' : 'border-line text-muted')}><ChainDot chain={c} size={16} />{CHAINS[c].name}</button>)}</div>}
-              <p className="mt-2 text-[12px] text-muted">{L('En BNB Chain y Base solo podemos ver la moneda principal y los tokens más habituales, y no el historial de movimientos (no existe una fuente gratuita para ello).', 'On BNB Chain and Base we can only see the main coin and the most common tokens, and not the activity history (there is no free source for it).')}</p>
+              <p className="mt-2 text-[12px] text-muted">{L('En BNB Chain y Base solo podemos ver la moneda principal y los tokens más habituales, y en XDC solo la moneda principal. En esas tres redes no hay historial de movimientos (no existe una fuente gratuita para ello). En Hyperliquid vemos el saldo de contado, el staking de HYPE y la cuenta de futuros.', 'On BNB Chain and Base we can only see the main coin and the most common tokens, and on XDC only the main coin. Those three networks have no activity history (there is no free source for it). On Hyperliquid we see spot balances, HYPE staking and the perps account.')}</p>
             </div>
           )}
           {fam === 'sol' && <p className="text-[12px] text-muted">{L('En Solana el servicio gratuito solo conserva los movimientos de los últimos días. Los saldos sí son completos.', 'On Solana the free service only keeps the last few days of activity. Balances are complete.')}</p>}

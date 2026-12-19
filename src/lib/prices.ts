@@ -11,7 +11,7 @@ const FX = 'https://api.frankfurter.dev/v1'
 /** Por debajo de esta confianza, DefiLlama no considera fiable el precio. */
 export const MIN_CONFIDENCE = 0.8
 
-export const llamaId = (chain: ChainId, contract: string | null) => (contract ? `${CHAINS[chain].llamaChain}:${contract}` : CHAINS[chain].native.llama)
+export const llamaId = (chain: ChainId, contract: string | null) => (contract ? CHAINS[chain].priceIds?.[contract] ?? `${CHAINS[chain].llamaChain}:${contract}` : CHAINS[chain].native.llama)
 
 export interface Price { usd: number; confidence: number; ts: number; symbol?: string; decimals?: number }
 

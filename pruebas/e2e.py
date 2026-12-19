@@ -34,7 +34,7 @@ with sync_playwright() as p:
     def add(name, addr, extra=None):
         pg.goto(BASE + '#/inicio'); pg.wait_for_timeout(200); pg.goto(BASE + '#/wallets?modal=add'); pg.wait_for_timeout(300)
         pg.get_by_placeholder('Por ejemplo: Mi Ledger').fill(name)
-        pg.get_by_placeholder('Empieza por 0x…, bc1…, T… o similar').fill(addr)
+        pg.get_by_placeholder('0x…, bc1…, T…, r…, G…, xdc… o similar').fill(addr)
         if extra: extra()
         pg.get_by_role('button', name='Guardar').click()
         pg.get_by_text('¡Wallet guardada!').wait_for(timeout=30000)
@@ -164,6 +164,17 @@ with sync_playwright() as p:
     ok('create:ana@test.com' in pg.evaluate('window.__calls'), 'registro con correo enviado a Firebase')
     pg.keyboard.press('Escape')
 
+
+
+    # Reconocimiento de direcciones de las redes nuevas (sin red)
+    pg.goto(BASE + '#/inicio'); pg.wait_for_timeout(200); pg.goto(BASE + '#/wallets?modal=add'); pg.wait_for_timeout(300)
+    inp = pg.get_by_placeholder('0x…, bc1…, T…, r…, G…, xdc… o similar')
+    for addr, label in [('rEb8TK3gBgk5auZkwc6sHnwrGVJH8DuaLh', 'XRP Ledger'), ('GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN', 'Stellar'),
+                        ('00001702791eb2994a6dba82fc639de5d280fcb2c5dda5497a579b1ba01db508', 'Internet Computer'),
+                        ('BZBQFLLBNCXEMGLOBHUVFTLUPLVCPQUASSILFABOFFBCADQSSUPNWLZBQEXK', 'Qubic'), ('metalpayroll', 'XPR Network'), ('xdc0000000000000000000000000000000000000088', 'Ethereum y redes compatibles')]:
+        inp.fill(addr); pg.wait_for_timeout(100)
+        ok(label in pg.locator('[role=dialog]').inner_text(), f'reconoce dirección de {label}')
+    pg.keyboard.press('Escape')
 
     # Tutorial
     pg.goto(BASE + '#/tutorial'); pg.wait_for_timeout(500)

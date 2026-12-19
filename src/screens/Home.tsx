@@ -90,7 +90,7 @@ export function FirstRun() {
         <p className="mx-auto mt-2 max-w-[520px] text-[15px] text-muted">{L('Añade una wallet con su nombre y su dirección pública. Sin registro, sin contraseñas y sin claves privadas. Todo se guarda solo en este navegador.', 'Add a wallet with a name and its public address. No sign-up, no passwords and no private keys. Everything stays in this browser.')}</p>
         <Button variant="primary" size="lg" className="mt-6 h-12 px-6 text-[15px]" onClick={() => go('/wallets?modal=add')}><Plus className="h-5 w-5" />{L('Añadir mi primera wallet', 'Add my first wallet')}</Button>
         <p className="mt-3 text-[14px]"><button className="font-medium text-primary" onClick={() => go('/tutorial')}>{L('¿Es tu primera vez? Mira el tutorial paso a paso', 'First time? See the step-by-step tutorial')}</button></p>
-        <p className="mt-4 text-[12.5px] text-faint">Ethereum · Polygon · BNB Chain · Arbitrum · Optimism · Base · Avalanche · Bitcoin · Tron · Solana</p>
+        <p className="mt-4 text-[12.5px] text-faint">Ethereum · Polygon · BNB Chain · Arbitrum · Optimism · Base · Avalanche · Hyperliquid · XDC · Bitcoin · Tron · Solana · XRP · Stellar · ICP · XPR · Qubic</p>
       </Card>
     </div>
   )
