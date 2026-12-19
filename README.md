@@ -11,7 +11,7 @@ Redes: Ethereum, Polygon, BNB Chain, Arbitrum, Optimism, Base, Avalanche, Hyperl
 
 ## Funciones
 
-- Saldos por wallet y totales a precio de mercado en **15 monedas** (euro, dólar, libra, franco suizo, yen, peso mexicano, real…; tipos del BCE vía Frankfurter); distribución por activo.
+- Saldos por wallet y totales a precio de mercado en **15 monedas** (euro, dólar, libra, franco suizo, yen, peso mexicano, real…). Tipo de cambio actual en vivo (Coinbase, público y sin clave) con el del BCE (Frankfurter) como respaldo; los valores en la fecha de cada movimiento usan el tipo del BCE de ese día; distribución por activo.
 - **Grupos de wallets** («Personal», «Empresa»…) con total por grupo y filtro en movimientos y exportaciones.
 - Movimientos con filtros (fecha, red, activo, wallet, grupo, tipo, etiqueta), **comentarios** (p. ej. «Pago de factura 2026-118») y **etiquetas** (Pago, Cobro, Compra, Venta, Traspaso, Comisión, Otro). Los traspasos entre wallets propias se etiquetan solos.
 - Exportación a Excel y CSV (incluye comentarios, etiquetas y grupo; columna extra si la moneda principal no es EUR/USD).
@@ -71,7 +71,7 @@ Estructura: `src/` (app React + TypeScript + Tailwind), `public/` (cuenta opcion
 | XDC Network | rpc.xinfin.network (solo saldo) |
 | Qubic | rpc.qubic.org |
 | Precios actuales e históricos | DefiLlama |
-| Cambio EUR/USD | Frankfurter (Banco Central Europeo) |
+| Tipo de cambio | Coinbase (en vivo, sin clave); respaldo e históricos: Frankfurter (Banco Central Europeo) |
 
 ## Limitaciones conocidas
 
