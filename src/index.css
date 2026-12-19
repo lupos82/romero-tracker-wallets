@@ -35,3 +35,9 @@ body { @apply bg-bg text-fg font-sans antialiased; font-feature-settings: "cv11"
 .hero-card { background: radial-gradient(120% 140% at 0% 0%, rgb(var(--primary) / .95) 0%, rgb(var(--navy)) 55%, rgb(12 28 52) 100%); }
 .recharts-wrapper *:focus { outline: none; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* iPhone/Android: márgenes de zona segura (hora, batería, barra inferior) cuando la app está instalada. */
+.safe-top { padding-top: max(1rem, env(safe-area-inset-top)); }
+.safe-bottom { padding-bottom: max(.75rem, env(safe-area-inset-bottom)); }
+/* En el móvil, los campos con letra de menos de 16 px hacen que el iPhone amplíe la pantalla al tocarlos. */
+@media (max-width: 767px) { input, select, textarea { font-size: 16px !important; } }
