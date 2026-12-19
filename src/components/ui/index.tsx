@@ -124,13 +124,13 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <div className="absolute inset-0 animate-fade-in bg-black/50 backdrop-blur-[2px]" onClick={onClose} />
       <div role="dialog" aria-modal className={cn('relative flex max-h-[92vh] w-full animate-pop-in flex-col overflow-hidden rounded-t-2xl border border-line bg-surface shadow-pop sm:rounded-2xl', width)}>
-        <div className="flex items-start gap-3 border-b border-line px-5 py-4">
+        <div className="safe-top flex items-start gap-3 border-b border-line px-5 py-4">
           {icon && <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-raised text-primary">{icon}</div>}
           <div className="min-w-0 flex-1"><div className="text-[15px] font-semibold">{title}</div>{subtitle && <div className="mt-0.5 text-xs text-muted">{subtitle}</div>}</div>
           <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Cerrar"><X className="h-4 w-4" /></Button>
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <div className="flex items-center justify-end gap-2 border-t border-line bg-raised/40 px-5 py-3">{footer}</div>}
+        {footer && <div className="safe-bottom flex flex-wrap items-center justify-end gap-2 border-t border-line bg-raised/40 px-5 py-3">{footer}</div>}
       </div>
     </div>
   )
@@ -142,12 +142,12 @@ export function Sheet({ open, onClose, title, subtitle, children, footer, width 
     <div className="fixed inset-0 z-40">
       <div className="absolute inset-0 animate-fade-in bg-black/30" onClick={onClose} />
       <aside role="dialog" aria-modal className={cn('absolute inset-y-0 right-0 flex w-full animate-slide-in-right flex-col border-l border-line bg-surface shadow-pop', width)}>
-        <div className="flex items-start gap-3 border-b border-line px-5 py-4">
+        <div className="safe-top flex items-start gap-3 border-b border-line px-5 py-4">
           <div className="min-w-0 flex-1"><div className="text-[15px] font-semibold">{title}</div>{subtitle && <div className="mt-0.5 text-xs text-muted">{subtitle}</div>}</div>
           <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Cerrar panel"><X className="h-4 w-4" /></Button>
         </div>
         <div className="flex-1 overflow-y-auto">{children}</div>
-        {footer && <div className="flex items-center gap-2 border-t border-line px-5 py-3">{footer}</div>}
+        {footer && <div className="safe-bottom flex items-center gap-2 border-t border-line px-5 py-3">{footer}</div>}
       </aside>
     </div>
   )
