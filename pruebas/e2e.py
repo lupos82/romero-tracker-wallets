@@ -164,6 +164,22 @@ with sync_playwright() as p:
     ok('create:ana@test.com' in pg.evaluate('window.__calls'), 'registro con correo enviado a Firebase')
     pg.keyboard.press('Escape')
 
+
+    # Tutorial
+    pg.goto(BASE + '#/tutorial'); pg.wait_for_timeout(500)
+    tabs = pg.locator('nav[aria-label="Temas del tutorial"] [role=tab]'); n = tabs.count()
+    seen = []
+    for i in range(n):
+        tabs.nth(i).click(); pg.wait_for_timeout(120); seen.append(pg.locator('[role=tabpanel] h2').inner_text())
+    ok(n >= 10 and len(set(seen)) == n, f'tutorial con {n} temas distintos')
+    tabs.nth(3).click(); pg.wait_for_timeout(150)
+    ok('Pago de factura' in pg.inner_text('[role=tabpanel]'), 'tutorial explica los comentarios')
+    pg.get_by_role('button', name='Ir a Movimientos').click(); pg.wait_for_timeout(300)
+    ok('#/movimientos' in pg.url, 'botón del tutorial lleva a la función')
+    pg.goto(BASE + '#/tutorial?t=seguridad'); pg.wait_for_timeout(300)
+    ok('12 o 24 palabras' in pg.inner_text('[role=tabpanel]'), 'subpestaña por enlace directo')
+    pg.screenshot(path=f'{OUT}/12-tutorial.png')
+
     # Fallo de una red: nunca cero
     mock.FAIL['arbitrum'] = True
     ctx.clear_cookies()
@@ -176,7 +192,8 @@ with sync_playwright() as p:
     # Inglés + oscuro + móvil
     pg.goto(BASE + '#/inicio'); pg.wait_for_timeout(300); pg.goto(BASE + '#/configuracion'); pg.wait_for_timeout(500); print([t.inner_text() for t in pg.get_by_role('tab').all()]); pg.get_by_role('tab', name='English').click(); pg.get_by_role('tab', name='Dark').click(); pg.wait_for_timeout(300)
     ok('Settings' in pg.inner_text('main') and pg.evaluate("document.documentElement.classList.contains('dark')"), 'inglés y modo oscuro')
-    pg.set_viewport_size({'width': 390, 'height': 844}); pg.goto(BASE + '#/inicio'); pg.wait_for_timeout(800)
+    pg.set_viewport_size({'width': 390, 'height': 844}); pg.goto(BASE + '#/tutorial?t=wallets'); pg.wait_for_timeout(600); pg.screenshot(path=f'{OUT}/13-tutorial-mobile.png'); sw0 = pg.evaluate('document.documentElement.scrollWidth'); ok(sw0 <= 391, f'tutorial sin desbordamiento en móvil ({sw0}px)')
+    pg.goto(BASE + '#/inicio'); pg.wait_for_timeout(800)
     pg.screenshot(path=f'{OUT}/09-mobile-dark-en.png', full_page=True)
     sw = pg.evaluate("document.documentElement.scrollWidth"); ok(sw <= 391, f'sin desbordamiento horizontal en móvil ({sw}px)')
     errs=[e for e in errs if '503' not in e]; ok(not errs, 'sin errores de consola: ' + '; '.join(errs[:3]))

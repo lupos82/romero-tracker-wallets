@@ -7,6 +7,7 @@ import WalletDetail from './screens/WalletDetail'
 import Movements from './screens/Movements'
 import Export from './screens/Export'
 import Settings from './screens/Settings'
+import Tutorial from './screens/Tutorial'
 
 export default function App() {
   const { route, shared } = useApp()
@@ -18,6 +19,7 @@ export default function App() {
   else if (p === '/movimientos') s = <Movements />
   else if (p === '/exportar') s = <Export />
   else if (p === '/configuracion' && !shared) s = <Settings />
+  else if (p === '/tutorial') s = <Tutorial />
   else s = <Home />
   return <Shell>{s}</Shell>
 }

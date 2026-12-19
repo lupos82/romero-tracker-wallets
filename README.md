@@ -15,6 +15,7 @@ Redes: Ethereum, Polygon, BNB Chain, Arbitrum, Optimism, Base, Avalanche, Bitcoi
 - Movimientos con filtros (fecha, red, activo, wallet, tipo) y **comentarios** por movimiento (p. ej. «Pago de factura 2026-118»), con búsqueda.
 - Exportación a Excel y CSV (incluye los comentarios).
 - **Evolución del patrimonio**: un punto por día en que se abre la app (se guarda solo en ese dispositivo).
+- **Tutorial** con 10 temas en subpestañas para aprender a usar todas las funciones.
 - **Enlace de solo lectura** para enseñar saldos a otra persona sin darle acceso a tu cuenta (los comentarios no se incluyen).
 - Filtro de tokens falsos y envíos trampa (contratos oficiales + precio fiable; importes de 0 o menos de 1).
 - Instalable en el móvil: en Chrome (Android) «Instalar app»; en iPhone, Safari → Compartir → «Añadir a pantalla de inicio».
