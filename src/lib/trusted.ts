@@ -10,6 +10,7 @@ const OFFICIAL: Partial<Record<ChainId, Record<string, string[]>>> = {
     WETH: ['0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2'], WBTC: ['0x2260fac5e5542a773aa44fbcfedf7c193bc2c599'], EURC: ['0x1abaea1f7c830bd89acc67ec4af516284b1bc33c'],
     PYUSD: ['0x6c3ea9036406852006290770bedfcaba0e23a0e8'], USDE: ['0x4c9edd5852cd905f086c759e8383e09bff1e68b3'], LINK: ['0x514910771af9ca656af840dff83e8264ecf986ca'],
     UNI: ['0x1f9840a85d5af5bf1d1762f925bdaddc4201f984'], STETH: ['0xae7ab96520de3a18e5e111b5eaab095312d7fe84'], ETH: [],
+    QNT: ['0x4a220e6096b25eadb88358cb44068a3248254675'], SHX: ['0x516d31321928700c6b4fb0db0c8c6bc5d6799787'],
   },
   polygon: {
     USDT: ['0xc2132d05d31c914a87c6611c10748aeb04b58e8f'], USDT0: ['0xc2132d05d31c914a87c6611c10748aeb04b58e8f'], USDC: ['0x3c499c542cef5e3811e1192ce70d8cc03d5c3359', '0x2791bca1f2de4661ed88a30c99a7a9449aa84174'], USDCE: ['0x2791bca1f2de4661ed88a30c99a7a9449aa84174'],
@@ -39,13 +40,17 @@ const OFFICIAL: Partial<Record<ChainId, Record<string, string[]>>> = {
     USDT: ['TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'], USDC: ['TEkxiTehnzSmSe2XqrBj4w32RUN966rdz8'], USDD: ['TPYmHEhy5n8TCEfYGqW2rPxsghSfzghPDn', 'TXDk8mbtRbXeYuMNS83CfKPaYYT8XWv9Hz'],
     WTRX: ['TNUC9Qb1rRpS5CbWLmNMxXBjyFoydXjWFR'], BTT: ['TAFjULxiVgT4qWk6UZwjqwZXTSaGaqnVp4'], TRX: [],
   },
+  hyperliquid: { HYPE: ['core:HYPE', 'staked:HYPE'], USDC: ['core:USDC', 'perp:USDC'] },
+  xrp: { RLUSD: ['RLUSD.rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De'] },
+  stellar: { USDC: ['USDC-GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN'], EURC: ['EURC-GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2'], SHX: ['SHX-GDSTRSHXHGJ7ZIVRBXEYE5Q74XUVCUSEKEBR7UCHEUUEK72N7I7KJ6JH'] },
+  xpr: { XUSDC: ['xtokens:XUSDC'], XUSDT: ['xtokens:XUSDT'], XBTC: ['xtokens:XBTC'], XETH: ['xtokens:XETH'], XXRP: ['xtokens:XXRP'] },
   solana: {
     USDC: ['EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'], USDT: ['Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'], SOL: ['So11111111111111111111111111111111111111112'], WSOL: ['So11111111111111111111111111111111111111112'],
     PYUSD: ['2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo'], EURC: ['HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr'],
   },
 }
 /** Nombres que se suplantan en cualquier red (si el contrato no es oficial, es falso). */
-const PROTECTED = new Set(['USDT', 'USDT0', 'USDC', 'USDCE', 'USDBC', 'DAI', 'EURC', 'PYUSD', 'USDE', 'USDD', 'BUSD', 'FDUSD', 'TUSD', 'WETH', 'WETHE', 'ETH', 'WBTC', 'BTC', 'BTCB', 'CBBTC', 'BNB', 'WBNB', 'SOL', 'WSOL', 'TRX', 'WTRX', 'POL', 'MATIC', 'WPOL', 'AVAX', 'WAVAX', 'ARB', 'OP', 'LINK', 'UNI', 'STETH', 'USDTE', 'USDCE'])
+const PROTECTED = new Set(['QNT', 'SHX', 'HYPE', 'XRP', 'XLM', 'ICP', 'XPR', 'XDC', 'QUBIC', 'RLUSD', 'USDT', 'USDT0', 'USDC', 'USDCE', 'USDBC', 'DAI', 'EURC', 'PYUSD', 'USDE', 'USDD', 'BUSD', 'FDUSD', 'TUSD', 'WETH', 'WETHE', 'ETH', 'WBTC', 'BTC', 'BTCB', 'CBBTC', 'BNB', 'WBNB', 'SOL', 'WSOL', 'TRX', 'WTRX', 'POL', 'MATIC', 'WPOL', 'AVAX', 'WAVAX', 'ARB', 'OP', 'LINK', 'UNI', 'STETH', 'USDTE', 'USDCE'])
 
 const norm = (s: string) => (s || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 
@@ -54,7 +59,8 @@ export function trustOf(chain: ChainId, contract: string | null, symbol: string)
   if (!contract) return 'official'
   const sym = norm(symbol)
   const list = OFFICIAL[chain] ?? {}
-  const c = chain === 'tron' || chain === 'solana' ? contract : contract.toLowerCase()
+  const evm = ['ethereum', 'polygon', 'bsc', 'arbitrum', 'optimism', 'base', 'avalanche', 'xdc'].includes(chain)
+  const c = evm ? contract.toLowerCase() : contract
   if (Object.values(list).some(arr => arr.includes(c))) return 'official'
   // Nombre de un activo conocido desde un contrato que no es el oficial: imitación.
   if (PROTECTED.has(sym) || /(USDT|USDC|TETHER|CIRCLE)/.test(sym) || /https?|WWW|\.COM|\.IO|CLAIM|REWARD|VISIT|AIRDROP/i.test(symbol)) return 'impostor'
