@@ -19,6 +19,8 @@ def prices(ids):
 
 def handle(url, method, body):
     u = urlparse(url); h = u.netloc; p = u.path; q = parse_qs(u.query)
+    if h == 'api.coinbase.com' and p == '/v2/exchange-rates':
+        return {'data': {'currency': 'USD', 'rates': {'EUR': '0.9', 'GBP': '0.8', 'JPY': '150.0', 'USD': '1.0'}}}
     if h == 'api.frankfurter.dev':
         if p.endswith('latest'): return {'amount': 1, 'base': 'USD', 'date': '2026-12-02', 'rates': {'EUR': 0.9, 'GBP': 0.8, 'JPY': 150.0}}
         a, b = p.split('/')[-1].split('..')

@@ -68,14 +68,31 @@ export async function historicalPrices(reqs: { id: string; ts: number }[]): Prom
 }
 export const histKey = hourKey
 
-export interface Fx { rate: number; date: string; rates?: Record<string, number> }
-/** Tipos de cambio actuales por cada dólar (rate = euros por dólar; rates = todas las monedas del BCE). */
+/** source: «live» = tipo de mercado en vivo (Coinbase); «ecb» = tipo oficial diario del BCE. */
+export interface Fx { rate: number; date: string; rates?: Record<string, number>; source?: 'live' | 'ecb' }
+const LIVE_FX = 'https://api.coinbase.com/v2/exchange-rates?currency=USD'
+const FX_CODES = ['EUR', 'GBP', 'CHF', 'JPY', 'CAD', 'AUD', 'MXN', 'BRL', 'PLN', 'SEK', 'NOK', 'DKK', 'CZK', 'CNY']
+/**
+ * Tipos de cambio actuales por cada dólar (rate = euros por dólar).
+ * Primero el tipo de mercado en vivo (Coinbase, público y sin clave): el del BCE se publica
+ * una vez al día y, si el euro se mueve, un EURC valdría p. ej. 0,996 € en vez de ~1 €.
+ * Si Coinbase no responde, se usa el del BCE (Frankfurter).
+ */
 export async function eurPerUsdNow(): Promise<Fx> {
+  try {
+    const r = await fetchJson<any>(LIVE_FX)
+    const rates: Record<string, number> = {}
+    for (const c of FX_CODES) { const v = Number(r?.data?.rates?.[c]); if (Number.isFinite(v) && v > 0) rates[c] = v }
+    if (rates.EUR > 0.5 && rates.EUR < 1.5) return { rate: rates.EUR, date: new Date().toISOString().slice(0, 10), rates, source: 'live' }
+  } catch { /* se usa el BCE */ }
+  return ecbNow()
+}
+async function ecbNow(): Promise<Fx> {
   const r = await fetchJson<any>(`${FX}/latest?from=USD`)
   const rates: Record<string, number> = {}
   for (const [k, v] of Object.entries<any>(r?.rates ?? {})) if (Number.isFinite(Number(v))) rates[k] = Number(v)
   if (!rates.EUR) throw new Error('fx')
-  return { rate: rates.EUR, date: r.date, rates }
+  return { rate: rates.EUR, date: r.date, rates, source: 'ecb' }
 }
 
 const day = (ts: number) => new Date(ts).toISOString().slice(0, 10)

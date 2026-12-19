@@ -168,7 +168,7 @@ const FAM_COLOR: Record<string, string> = { BTC: '#F7931A', ETH: '#6F7FF5', USDT
 const PIE = ['rgb(var(--primary))', '#0EA5E9', '#8B5CF6', '#F59E0B', '#10B981', '#EC4899']
 
 export default function Home() {
-  const { go, currency, notice, setNotice, wallets, lastRefresh, refreshing, snaps, L, readonly } = useApp()
+  const { go, currency, notice, setNotice, wallets, lastRefresh, refreshing, snaps, L, readonly, fx } = useApp()
   const { rows, total } = usePortfolio()
   const status = useWalletStatus()
   const moves = useMoves()
@@ -245,7 +245,7 @@ export default function Home() {
           {!moves.length && <div className="px-5 py-6 text-center text-[13.5px] text-muted">{refreshing ? L('Cargando movimientos…', 'Loading activity…') : L('No hay movimientos cargados.', 'No activity loaded.')}</div>}
         </div>
       </Card>
-      <p className="text-center text-[11.5px] text-faint">{L(`Precios: DefiLlama · Tipos de cambio (${CUR_INFO[currency].es.toLowerCase()} y dólar): Banco Central Europeo, vía Frankfurter.`, `Prices: DefiLlama · Exchange rates (${CUR_INFO[currency].en} and US dollar): European Central Bank, via Frankfurter.`)}</p>
+      <p className="text-center text-[11.5px] text-faint">{(fx?.source === 'live' ? L('Precios: DefiLlama · Tipo de cambio actual: mercado en vivo (Coinbase) · Valores en la fecha de cada movimiento: Banco Central Europeo.', 'Prices: DefiLlama · Current exchange rate: live market (Coinbase) · Values at each movement’s date: European Central Bank.') : L(`Precios: DefiLlama · Tipo de cambio: Banco Central Europeo (${fx?.date ?? '—'}), vía Frankfurter.`, `Prices: DefiLlama · Exchange rate: European Central Bank (${fx?.date ?? '—'}), via Frankfurter.`))}</p>
     </div>
   )
 }
