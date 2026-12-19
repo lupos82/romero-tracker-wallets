@@ -1,4 +1,4 @@
-import { ArrowLeftRight, CircleCheck, Download, Home, Info, Moon, Plus, RefreshCw, Settings, Sun, Wallet, XCircle } from 'lucide-react'
+import { ArrowLeftRight, CircleCheck, Download, Home, Info, Moon, Plus, RefreshCw, Settings, Sun, Wallet, XCircle , GraduationCap, HelpCircle} from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useApp } from '../lib/store'
 import { Logo } from './brand'
@@ -9,10 +9,13 @@ export const NAV = [
   { to: '/wallets', key: 'wallets' as const, icon: Wallet },
   { to: '/movimientos', key: 'moves' as const, icon: ArrowLeftRight },
   { to: '/exportar', key: 'export' as const, icon: Download },
+  { to: '/tutorial', key: 'tutorial' as const, icon: GraduationCap },
   { to: '/configuracion', key: 'settings' as const, icon: Settings },
 ]
 
 const navFor = (shared: boolean) => (shared ? NAV.filter(n => n.key !== 'settings') : NAV)
+/** En el móvil la barra inferior no lleva el tutorial (se abre con el botón «?» de arriba). */
+const bottomFor = (shared: boolean) => navFor(shared).filter(n => n.key !== 'tutorial')
 
 function Sidebar() {
   const { route, go, t, L, shared } = useApp()
@@ -37,7 +40,7 @@ function Sidebar() {
 }
 
 function Topbar() {
-  const { theme, setTheme, currency, setCurrency, lang, setLang, refresh, refreshing, cooldown, t, L, wallets } = useApp()
+  const { theme, setTheme, currency, setCurrency, lang, setLang, refresh, refreshing, cooldown, t, L, wallets, go } = useApp()
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-line bg-bg/85 px-4 backdrop-blur-md md:px-8">
       <div className="lg:hidden"><Logo compact /></div>
@@ -47,6 +50,7 @@ function Topbar() {
           <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} /><span className="hidden sm:inline">{refreshing ? L('Actualizando…', 'Refreshing…') : cooldown > 0 ? `${t.refresh} (${cooldown} s)` : t.refresh}</span>
         </Button>
         <Button variant="ghost" size="icon" className="hidden h-9 w-9 sm:inline-flex" onClick={() => setLang(lang === 'es' ? 'en' : 'es')} title={L('Idioma', 'Language')}><span className="text-[12px] font-semibold">{lang.toUpperCase()}</span></Button>
+        <Button variant="ghost" size="icon" className="h-9 w-9 lg:hidden" onClick={() => go('/tutorial')} aria-label={t.tutorial} title={t.tutorial}><HelpCircle className="h-[18px] w-[18px]" /></Button>
         <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={L('Cambiar tema', 'Toggle theme')}>{theme === 'dark' ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}</Button>
       </div>
     </header>
@@ -57,7 +61,7 @@ function BottomNav() {
   const { route, go, t, shared } = useApp()
   return (
     <nav className={cn('fixed inset-x-0 bottom-0 z-30 grid border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden', shared ? 'grid-cols-4' : 'grid-cols-5')}>
-      {navFor(shared).map(n => {
+      {bottomFor(shared).map(n => {
         const active = route.path.startsWith(n.to); const Icon = n.icon
         return <button key={n.to} onClick={() => go(n.to)} className={cn('flex min-w-0 flex-col items-center gap-1 px-0.5 pb-2 pt-2.5 text-[10.5px] font-medium', active ? 'text-primary' : 'text-muted')}><Icon className="h-[22px] w-[22px]" /><span className="w-full truncate text-center">{n.key === 'settings' ? t.settingsShort : t[n.key]}</span></button>
       })}

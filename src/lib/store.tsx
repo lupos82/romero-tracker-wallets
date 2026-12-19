@@ -38,8 +38,8 @@ export function parseHash() {
 }
 
 export const T = {
-  es: { home: 'Inicio', wallets: 'Mis wallets', moves: 'Movimientos', export: 'Exportar', settings: 'Configuración', settingsShort: 'Ajustes', add: 'Añadir wallet', refresh: 'Actualizar', total: 'Valor total' },
-  en: { home: 'Home', wallets: 'My wallets', moves: 'Activity', export: 'Export', settings: 'Settings', settingsShort: 'Settings', add: 'Add wallet', refresh: 'Refresh', total: 'Total value' },
+  es: { home: 'Inicio', wallets: 'Mis wallets', moves: 'Movimientos', export: 'Exportar', settings: 'Configuración', settingsShort: 'Ajustes', tutorial: 'Tutorial', add: 'Añadir wallet', refresh: 'Actualizar', total: 'Valor total' },
+  en: { home: 'Home', wallets: 'My wallets', moves: 'Activity', export: 'Export', settings: 'Settings', settingsShort: 'Settings', tutorial: 'Tutorial', add: 'Add wallet', refresh: 'Refresh', total: 'Total value' },
 }
 
 const AUTO_REFRESH_MS = 10 * 60 * 1000
