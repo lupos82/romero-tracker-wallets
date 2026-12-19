@@ -59,7 +59,8 @@ Estructura: `src/` (app React + TypeScript + Tailwind), `public/` (cuenta opcion
 |---|---|
 | Ethereum y Avalanche | Routescan |
 | Polygon, Arbitrum y Optimism | Blockscout |
-| BNB Chain y Base | Nodos públicos de PublicNode |
+| Base | Blockscout (base.blockscout.com); respaldo de saldos: PublicNode |
+| BNB Chain | Nodos públicos de PublicNode |
 | Bitcoin | mempool.space (respaldo: blockstream.info) |
 | Tron | TronGrid (respaldo de saldos: PublicNode) |
 | Solana (saldos / movimientos) | Jupiter / PublicNode |
@@ -75,7 +76,7 @@ Estructura: `src/` (app React + TypeScript + Tailwind), `public/` (cuenta opcion
 
 ## Limitaciones conocidas
 
-- **BNB Chain y Base:** solo la moneda principal y los tokens más habituales; sin historial de movimientos (no hay fuente gratuita sin registro).
+- **BNB Chain:** solo la moneda principal y los tokens más habituales; sin historial de movimientos (no hay fuente gratuita sin registro).
 - **Solana:** saldos completos; movimientos solo de los últimos 2-3 días.
 - **Bitcoin:** si la wallet usa varias direcciones, hay que añadirlas todas.
 - **XDC:** solo saldo de XDC, sin historial (no hay fuente gratuita sin clave).

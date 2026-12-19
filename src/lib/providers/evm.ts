@@ -5,12 +5,13 @@ import type { ChainSource, Holding, Move, MovePage } from './types'
 const lc = (s?: string | null) => (s ?? '').toLowerCase()
 
 // ---------------------------------------------------------------------------
-// Blockscout (Polygon, Arbitrum, Optimism): API pública, sin clave.
+// Blockscout (Polygon, Arbitrum, Optimism, Base): API pública, sin clave.
 // ---------------------------------------------------------------------------
 const BLOCKSCOUT: Partial<Record<ChainId, string>> = {
   polygon: 'https://polygon.blockscout.com',
   arbitrum: 'https://arbitrum.blockscout.com',
   optimism: 'https://explorer.optimism.io',
+  base: 'https://base.blockscout.com',
 }
 
 function blockscout(chain: ChainId): ChainSource {
@@ -110,8 +111,8 @@ function routescan(chain: ChainId, chainId: number): ChainSource {
 }
 
 // ---------------------------------------------------------------------------
-// RPC público (BNB Chain y Base): saldo nativo + tokens más habituales.
-// No existe una fuente gratuita y sin clave del historial en estas dos redes.
+// RPC público (BNB Chain; y Base como respaldo de saldos): saldo nativo + tokens más habituales.
+// En BNB Chain no existe una fuente gratuita y sin clave del historial.
 // ---------------------------------------------------------------------------
 const RPC: Partial<Record<ChainId, string>> = { bsc: 'https://bsc-rpc.publicnode.com', base: 'https://base-rpc.publicnode.com' }
 const POPULAR: Partial<Record<ChainId, string[]>> = {
@@ -161,8 +162,13 @@ function rpcSource(chain: ChainId): ChainSource {
   }
 }
 
+/** Saldos de la fuente principal; si no responde, los de la de respaldo (historial solo de la principal). */
+function withFallback(main: ChainSource, backup: ChainSource): ChainSource {
+  return { ...main, async balances(address) { try { return await main.balances(address) } catch { return backup.balances(address) } } }
+}
+
 export const EVM_SOURCES: Record<string, ChainSource> = {
   ethereum: routescan('ethereum', 1), polygon: blockscout('polygon'), arbitrum: blockscout('arbitrum'), optimism: blockscout('optimism'),
-  avalanche: routescan('avalanche', 43114), bsc: rpcSource('bsc'), base: rpcSource('base'),
+  avalanche: routescan('avalanche', 43114), bsc: rpcSource('bsc'), base: withFallback(blockscout('base'), rpcSource('base')),
 }
 export type { MovePage }
