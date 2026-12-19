@@ -1,6 +1,9 @@
 // Firebase Auth simulado para las pruebas automáticas (modo invitado, sin red).
 window.__calls = [];
-const auth = { currentUser: null, authStateReady: async () => {} };
+// Con localStorage «__fake_user» = correo, se simula una sesión iniciada.
+const fakeMail = localStorage.getItem('__fake_user');
+const auth = { currentUser: fakeMail ? { uid: 'u-test', email: fakeMail } : null, authStateReady: async () => {} };
+export const signOut = async () => { localStorage.removeItem('__fake_user'); auth.currentUser = null; };
 export const getAuth = () => auth, setPersistence = async () => {}, browserLocalPersistence = {}, onAuthStateChanged = () => {};
 export class GoogleAuthProvider { setCustomParameters() {} }
 export const signInWithPopup = async () => { window.__calls.push('google'); throw { code: 'auth/popup-closed-by-user' } };

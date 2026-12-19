@@ -1,12 +1,12 @@
-import { MessageSquareText, ChevronDown, ChevronRight, Clock, Loader2, Plus, TriangleAlert, Wallet as WalletIcon } from 'lucide-react'
-import { useState } from 'react'
+import { MessageSquareText, ChevronDown, ChevronRight, Clock, FolderOpen, Loader2, Plus, TriangleAlert, Wallet as WalletIcon } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Area, AreaChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useHistory } from '../lib/history'
 import { CHAINS } from '../lib/chains'
-import { ago, dshort, fiat, hm, money } from '../lib/format'
-import { useAssetInfo, useMoves, useMoveVisible, usePortfolio, useWalletStatus, type WMove } from '../lib/portfolio'
+import { ago, altCur, CUR_INFO, dshort, fiat, hm, money } from '../lib/format'
+import { useAssetInfo, useMoves, useMoveVisible, usePortfolio, useWalletStatus, useWalletTotals, type WMove } from '../lib/portfolio'
 import { useApp } from '../lib/store'
-import { ChainDot, CoinLogo, DirBadge, fmtAmount, HistMoney, Money, OtherMoney, WalletAvatar, WatchOnlyNote } from '../components/brand'
+import { ChainDot, CoinLogo, DirBadge, fmtAmount, HistMoney, Money, OtherMoney, TagBadge, WalletAvatar, WatchOnlyNote } from '../components/brand'
 import { Button, Card, cn, Segmented, Skeleton } from '../components/ui'
 
 export function CoinList({ walletId }: { walletId?: string }) {
@@ -60,7 +60,7 @@ export function CoinList({ walletId }: { walletId?: string }) {
 }
 
 export function MoveRow({ m, onClick, showWallet = true }: { m: WMove; onClick?: () => void; showWallet?: boolean }) {
-  const { wallets, hist, currency, L } = useApp()
+  const { wallets, hist, histIn, currency, L } = useApp()
   const info = useAssetInfo()(m)
   const h = hist[m.id]
   return (
@@ -69,11 +69,12 @@ export function MoveRow({ m, onClick, showWallet = true }: { m: WMove; onClick?:
       <div className="min-w-0 flex-1">
         <div className="truncate text-[15px] font-medium">{m.dir === 'in' ? L('Recibido', 'Received') : L('Enviado', 'Sent')} · {m.symbol}{m.status === 'failed' && <span className="ml-1.5 rounded bg-out/15 px-1.5 text-[11px] font-medium text-out">{L('Fallida', 'Failed')}</span>}</div>
         <div className="flex items-center gap-1.5 truncate text-[12.5px] text-muted">{showWallet && <>{wallets.find(w => w.id === m.walletId)?.name}<span className="text-faint">·</span></>}<ChainDot chain={m.chain} size={13} />{CHAINS[m.chain].name}<span className="text-faint">·</span>{ago(m.ts)}{m.status === 'pending' && <span className="rounded bg-pending/15 px-1.5 text-[11px] font-medium text-pending">{L('Pendiente', 'Pending')}</span>}</div>
+        {m.tag && <div className="mt-1 flex"><TagBadge tag={m.tag} auto={m.tagAuto} /></div>}
         {m.note && <div className="mt-0.5 flex items-center gap-1 truncate text-[12.5px] text-fg/80"><MessageSquareText className="h-3.5 w-3.5 shrink-0 text-primary" /><span className="truncate">{m.note}</span></div>}
       </div>
       <div className="text-right">
         <div className={cn('whitespace-nowrap text-[15px] font-semibold tnum', m.dir === 'in' ? 'text-in' : 'text-out')}>{m.dir === 'in' ? '+' : '−'}{fmtAmount(Number(m.amount))} {m.symbol}</div>
-        <div className="text-[12px] text-muted">{h && (currency === 'EUR' ? h.eur : h.usd) != null ? <HistMoney v={h} cur={currency} /> : info.spam ? L('Sin valor conocido', 'No known value') : h ? L('Valor histórico no disponible', 'Historical value unavailable') : L('Calculando valor…', 'Getting value…')}</div>
+        <div className="text-[12px] text-muted">{histIn(h, m.ts) != null ? <HistMoney v={h} ts={m.ts} /> : h?.usd != null && currency !== 'EUR' && currency !== 'USD' ? L('Calculando valor…', 'Getting value…') : info.spam ? L('Sin valor conocido', 'No known value') : h ? L('Valor histórico no disponible', 'Historical value unavailable') : L('Calculando valor…', 'Getting value…')}</div>
       </div>
     </button>
   )
@@ -97,15 +98,39 @@ export function FirstRun() {
 }
 
 
+/** Total de cada grupo de wallets (solo aparece si has creado algún grupo). */
+function GroupsCard() {
+  const { wallets, go, L } = useApp()
+  const { byGroup } = useWalletTotals()
+  if (!wallets.some(w => w.group)) return null
+  const list = [...byGroup.entries()].sort((a, b) => (a[0] === '' ? 1 : b[0] === '' ? -1 : (b[1].total ?? 0) - (a[1].total ?? 0)))
+  const sum = list.reduce((s, [, x]) => s + (x.total ?? 0), 0) || 1
+  return (
+    <Card className="rounded-2xl p-5">
+      <h2 className="flex items-center gap-2 text-[18px] font-semibold"><FolderOpen className="h-5 w-5 text-primary" />{L('Por grupo', 'By group')}</h2>
+      <div className="mt-3 space-y-3">
+        {list.map(([g, x]) => (
+          <button key={g || '-'} onClick={() => go('/wallets?g=' + encodeURIComponent(g || '-'))} className="block w-full rounded-xl text-left hover:bg-raised/50">
+            <div className="flex items-baseline justify-between gap-3 text-[14.5px]"><span className="font-medium">{g || L('Sin grupo', 'No group')} <span className="text-[12.5px] font-normal text-muted">· {x.count} {x.count === 1 ? 'wallet' : 'wallets'}</span></span><span className="font-semibold">{x.total == null ? <span className="text-faint">—</span> : <Money usd={x.total} />}</span></div>
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(1, ((x.total ?? 0) / sum) * 100)}%`, opacity: g ? 1 : 0.45 }} /></div>
+          </button>
+        ))}
+      </div>
+    </Card>
+  )
+}
+
 const RANGES = { '7d': 7, '30d': 30, '90d': 90, '1y': 365, all: 100000 } as const
 /** Evolución del patrimonio: un punto por día en que se ha abierto la app. */
 function HistoryCard() {
-  const { currency, L, shared } = useApp()
+  const { currency, L, shared, fxOnDay, ensureFx } = useApp()
   const all = useHistory()
   const [r, setR] = useState<keyof typeof RANGES>('30d')
+  useEffect(() => { ensureFx(all.map(p => p.d)) }, [all, ensureFx])
   if (shared) return null
   const from = new Date(Date.now() - RANGES[r] * 864e5).toISOString().slice(0, 10)
-  const pts = all.filter(p => p.d >= from).map(p => ({ d: p.d, v: currency === 'EUR' ? p.e : p.u })).filter(p => p.v != null) as { d: string; v: number }[]
+  const val = (p: { d: string; u: number; e: number | null }) => { if (currency === 'EUR') return p.e; if (currency === 'USD') return p.u; const k = fxOnDay(p.d); return k != null ? p.u * k : null }
+  const pts = all.filter(p => p.d >= from).map(p => ({ d: p.d, v: val(p) })).filter(p => p.v != null) as { d: string; v: number }[]
   const first = pts[0]?.v, last = pts[pts.length - 1]?.v
   const diff = first != null && last != null ? last - first : null
   const pctv = diff != null && first ? (diff / first) * 100 : null
@@ -143,7 +168,7 @@ const FAM_COLOR: Record<string, string> = { BTC: '#F7931A', ETH: '#6F7FF5', USDT
 const PIE = ['rgb(var(--primary))', '#0EA5E9', '#8B5CF6', '#F59E0B', '#10B981', '#EC4899']
 
 export default function Home() {
-  const { go, currency, notice, setNotice, wallets, lastRefresh, refreshing, snaps, L, shared } = useApp()
+  const { go, currency, notice, setNotice, wallets, lastRefresh, refreshing, snaps, L, readonly } = useApp()
   const { rows, total } = usePortfolio()
   const status = useWalletStatus()
   const moves = useMoves()
@@ -170,7 +195,7 @@ export default function Home() {
           <div className="text-[14px] font-medium text-white/75">{L('Valor total de tus criptomonedas', 'Total value of your crypto')}</div>
           {loadingFirst ? <div className="mt-3 flex items-center gap-3 text-[22px] font-medium"><Loader2 className="h-6 w-6 animate-spin" />{L('Consultando la blockchain…', 'Reading the blockchain…')}</div> : <>
             <div className="mt-2 text-[44px] font-semibold leading-none tracking-tight tnum md:text-[56px]">{noneLoaded ? '—' : money(total, currency, { dp: 2 })}</div>
-            <div className="mt-2 text-[16px] text-white/75 tnum">{noneLoaded ? L('Todavía no hemos podido consultar tus wallets', 'We could not read your wallets yet') : money(total, currency === 'EUR' ? 'USD' : 'EUR', { dp: 2 })}</div>
+            <div className="mt-2 text-[16px] text-white/75 tnum">{noneLoaded ? L('Todavía no hemos podido consultar tus wallets', 'We could not read your wallets yet') : money(total, altCur(currency), { dp: 2 })}</div>
           </>}
           <div className="mt-6 flex flex-wrap items-center gap-2 text-[12.5px] md:text-[13px]">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5">{refreshing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Clock className="h-3.5 w-3.5" />}{refreshing ? L('Actualizando…', 'Refreshing…') : lastRefresh ? (isToday ? L(`Actualizado hoy a las ${hm(lastRefresh)}`, `Updated today at ${hm(lastRefresh)}`) : L(`Actualizado el ${dshort(lastRefresh)} a las ${hm(lastRefresh)}`, `Updated ${dshort(lastRefresh)} at ${hm(lastRefresh)}`)) : L('Sin actualizar', 'Not updated yet')}</span>
@@ -201,13 +226,15 @@ export default function Home() {
         </Card>
       </div>
 
+      <GroupsCard />
+
       <HistoryCard />
 
       <div>
         <div className="mb-3 flex items-center justify-between"><h2 className="text-[18px] font-semibold">{L('Mis wallets', 'My wallets')}</h2><Button variant="ghost" size="sm" onClick={() => go('/wallets')}>{L('Ver todas', 'See all')}<ChevronRight className="h-4 w-4" /></Button></div>
         <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-2 md:px-0 xl:grid-cols-4">
           {st.map(({ w, s }) => <WalletCard key={w.id} id={w.id} s={s} />)}
-          {!shared && <button onClick={() => go('/wallets?modal=add')} className="grid w-[230px] shrink-0 snap-start place-items-center rounded-2xl border-2 border-dashed border-line p-4 text-muted hover:border-primary/40 hover:text-primary md:hidden"><span className="flex flex-col items-center gap-2 text-[14px] font-medium"><Plus className="h-6 w-6" />{L('Añadir wallet', 'Add wallet')}</span></button>}
+          {!readonly && <button onClick={() => go('/wallets?modal=add')} className="grid w-[230px] shrink-0 snap-start place-items-center rounded-2xl border-2 border-dashed border-line p-4 text-muted hover:border-primary/40 hover:text-primary md:hidden"><span className="flex flex-col items-center gap-2 text-[14px] font-medium"><Plus className="h-6 w-6" />{L('Añadir wallet', 'Add wallet')}</span></button>}
         </div>
       </div>
 
@@ -218,7 +245,7 @@ export default function Home() {
           {!moves.length && <div className="px-5 py-6 text-center text-[13.5px] text-muted">{refreshing ? L('Cargando movimientos…', 'Loading activity…') : L('No hay movimientos cargados.', 'No activity loaded.')}</div>}
         </div>
       </Card>
-      <p className="text-center text-[11.5px] text-faint">{L('Precios: DefiLlama · Tipo de cambio EUR/USD: Banco Central Europeo (vía Frankfurter).', 'Prices: DefiLlama · EUR/USD rate: European Central Bank (via Frankfurter).')}</p>
+      <p className="text-center text-[11.5px] text-faint">{L(`Precios: DefiLlama · Tipos de cambio (${CUR_INFO[currency].es.toLowerCase()} y dólar): Banco Central Europeo, vía Frankfurter.`, `Prices: DefiLlama · Exchange rates (${CUR_INFO[currency].en} and US dollar): European Central Bank, via Frankfurter.`)}</p>
     </div>
   )
 }

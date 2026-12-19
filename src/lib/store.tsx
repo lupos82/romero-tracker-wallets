@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CHAINS, type ChainId, type Family } from './chains'
-import { setEurRate, setFormatLang, type Currency } from './format'
-import { currentPrices, eurPerUsdNow, eurPerUsdOn, fxDay, histKey, historicalPrices, llamaId, MIN_CONFIDENCE, type Price } from './prices'
+import { isCurrency, setFormatLang, setRates, type Currency } from './format'
+import { currentPrices, eurPerUsdNow, eurPerUsdOn, fxDay, histKey, historicalPrices, llamaId, MIN_CONFIDENCE, ratesOnDays, type Fx, type Price } from './prices'
+import { cleanGroup, cleanTags, type TagValue } from './tags'
 import { SOURCES, type Holding, type Move } from './providers'
 import { load, save, wipeAll } from './storage'
 import { readShared } from './share'
@@ -12,7 +13,8 @@ export const KIND_LABEL: Record<WalletKind, string> = { ledger: 'Ledger', trezor
 
 export interface WalletAddress { address: string; family: Family; chains: ChainId[] }
 /** notes: comentarios de los movimientos (clave = id del movimiento), p. ej. «Pago de factura 123». */
-export interface Wallet { id: string; name: string; kind: WalletKind; addresses: WalletAddress[]; createdAt: number; notes?: Record<string, string> }
+/** group: grupo opcional («Personal», «Empresa»…). tags: etiqueta de cada movimiento (clave = id del movimiento). */
+export interface Wallet { id: string; name: string; kind: WalletKind; addresses: WalletAddress[]; createdAt: number; notes?: Record<string, string>; group?: string; tags?: Record<string, TagValue> }
 /** holdings = null → nunca se ha podido consultar (no se muestra como saldo cero). */
 export interface Snapshot { holdings: Holding[] | null; updatedAt: number | null; error: string | null }
 export interface MoveSource { moves: Move[]; cursor: unknown | null; done: boolean; error: string | null; loadedAt: number | null; historyFrom?: number }
@@ -49,18 +51,29 @@ const MAX_MOVES_PER_SOURCE = 3000
 interface Ctx extends Settings {
   /** true = vista compartida de solo lectura (no se puede editar ni se guarda nada). */
   shared: boolean
+  /** true = no se puede editar (vista compartida, o cuenta abierta sin conexión). */
+  readonly: boolean
+  /** false = el dispositivo no tiene conexión a internet. */
+  online: boolean
   setTheme: (t: 'dark' | 'light') => void; setCurrency: (c: Currency) => void; setLang: (l: Lang) => void
   setHideSmall: (b: boolean) => void; setHideSpam: (b: boolean) => void; setNotice: (b: boolean) => void
   t: typeof T.es; L: (es: string, en: string) => string
   route: { path: string; params: URLSearchParams }; go: (to: string) => void; setParam: (k: string, v: string | null) => void
   toasts: Toast[]; toast: (t: Omit<Toast, 'id'>) => void
   wallets: Wallet[]; snaps: Record<string, Snapshot>; msrc: Record<string, MoveSource>; prices: Record<string, Price>
-  fx: { rate: number; date: string } | null; hist: Record<string, HistValue>; lastRefresh: number | null
+  fx: Fx | null; hist: Record<string, HistValue>; lastRefresh: number | null
+  /** Valor histórico de un movimiento en la moneda principal (con el cambio de su fecha). */
+  histIn: (v: HistValue | undefined, ts: number) => number | null
+  /** Unidades de la moneda principal por dólar en un día AAAA-MM-DD (null si aún no se conoce). */
+  fxOnDay: (day: string) => number | null
+  ensureFx: (days: string[]) => void
   busy: Set<string>; refreshing: boolean; cooldown: number; loadingMoves: boolean
   refresh: () => void; refreshWallet: (id: string) => Promise<void>
-  addWallet: (name: string, kind: WalletKind, a: WalletAddress) => Promise<string>
+  addWallet: (name: string, kind: WalletKind, a: WalletAddress, group?: string) => Promise<string>
   addAddress: (walletId: string, a: WalletAddress) => Promise<void>
   setNote: (walletId: string, moveId: string, text: string) => void
+  setTag: (walletId: string, moveId: string, tag: TagValue | null) => void
+  setGroup: (walletId: string, group: string) => void
   renameWallet: (id: string, name: string) => void; removeWallet: (id: string) => void; removeAddress: (id: string, address: string) => void
   loadMoreMoves: (walletId?: string) => Promise<void>; loadAllMoves: (walletId?: string, onProgress?: (n: number) => void) => Promise<void>
   priceOf: (chain: ChainId, contract: string | null) => number | null
@@ -80,8 +93,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const init = parseHash()
   // Vista compartida de solo lectura: las wallets vienen en el enlace y no se guarda nada.
   const [shared] = useState<Wallet[] | null>(() => readShared(window.location.hash))
+  // Cuenta abierta sin conexión: se ve la última copia guardada, sin poder editar.
+  const readonly = !!shared || window.RTWAccount?.mode === 'cloud-offline'
+  const [online, setOnline] = useState(() => navigator.onLine !== false)
   const saved = load<Partial<Settings>>('settings', {})
-  const [settings, setSettings] = useState<Settings>({ theme: (init.params.get('theme') as 'light') || saved.theme || (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'), currency: saved.currency ?? 'EUR', lang: saved.lang ?? (navigator.language?.startsWith('es') ? 'es' : navigator.language ? 'en' : 'es'), hideSmall: saved.hideSmall ?? true, hideSpam: saved.hideSpam ?? true, notice: saved.notice ?? true })
+  const [settings, setSettings] = useState<Settings>({ theme: (init.params.get('theme') as 'light') || saved.theme || (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'), currency: isCurrency(saved.currency) ? saved.currency : 'EUR', lang: saved.lang ?? (navigator.language?.startsWith('es') ? 'es' : navigator.language ? 'en' : 'es'), hideSmall: saved.hideSmall ?? true, hideSpam: saved.hideSpam ?? true, notice: saved.notice ?? true })
   const set = <K extends keyof Settings>(k: K) => (v: Settings[K]) => setSettings(s => ({ ...s, [k]: v }))
   const [route, setRoute] = useState(init)
   const [toasts, setToasts] = useState<Toast[]>([])
@@ -89,7 +105,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [snaps, setSnaps] = useState<Record<string, Snapshot>>(() => (shared ? {} : load('snaps', {})))
   const [msrc, setMsrc] = useState<Record<string, MoveSource>>(() => (shared ? {} : load('moves', {})))
   const [prices, setPrices] = useState<Record<string, Price>>(() => load('prices', {}))
-  const [fx, setFx] = useState<{ rate: number; date: string } | null>(() => load('fx', null))
+  const [fx, setFx] = useState<Fx | null>(() => load('fx', null))
+  const [hfx, setHfx] = useState<Record<string, number | null>>({})
   const [hist, setHist] = useState<Record<string, HistValue>>(() => (shared ? {} : load('histv', {})))
   const [lastRefresh, setLastRefresh] = useState<number | null>(() => (shared ? null : load('lastRefresh', null)))
   const [busy, setBusy] = useState<Set<string>>(new Set())
@@ -97,15 +114,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [loadingMoves, setLoadingMoves] = useState(false)
   const [cooldown, setCooldown] = useState(0)
 
-  setEurRate(fx?.rate ?? null)
+  setRates(fx ? { ...(fx.rates ?? {}), EUR: fx.rate } : null)
   setFormatLang(settings.lang)
   // Referencias para leer el estado más reciente dentro de procesos asíncronos.
-  const R = useRef({ wallets, snaps, msrc, prices, fx, hist })
-  R.current = { wallets, snaps, msrc, prices, fx, hist }
+  const R = useRef({ wallets, snaps, msrc, prices, fx, hist, hfx })
+  R.current = { wallets, snaps, msrc, prices, fx, hist, hfx }
 
   useEffect(() => { if (!shared) save('settings', settings); setFormatLang(settings.lang); document.documentElement.lang = settings.lang }, [settings])
   useEffect(() => { document.documentElement.classList.toggle('dark', settings.theme === 'dark') }, [settings.theme])
-  const persist = !shared
+  const persist = !readonly
   useEffect(() => { if (persist) save('wallets', wallets) }, [wallets]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (persist) save('snaps', snaps) }, [snaps]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (persist) save('moves', msrc) }, [msrc]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -114,6 +131,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { if (persist) save('histv', hist) }, [hist]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (persist) save('lastRefresh', lastRefresh) }, [lastRefresh]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const on = () => setRoute(parseHash()); window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on) }, [])
+  useEffect(() => { const on = () => setOnline(true), off = () => setOnline(false); window.addEventListener('online', on); window.addEventListener('offline', off); return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) } }, [])
   useEffect(() => { if (cooldown <= 0) return; const t = setTimeout(() => setCooldown(c => c - 1), 1000); return () => clearTimeout(t) }, [cooldown])
 
   const L = useCallback((es: string, en: string) => (settings.lang === 'es' ? es : en), [settings.lang])
@@ -202,6 +220,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const runRefresh = useCallback(async (manual: boolean) => {
     const list = sourcesOf(R.current.wallets)
     if (!list.length) return
+    if (navigator.onLine === false) {
+      if (manual) toast({ title: settings.lang === 'es' ? 'Sin conexión' : 'You are offline', body: settings.lang === 'es' ? 'Ves los últimos datos guardados. Se actualizarán cuando vuelvas a tener internet.' : 'You are seeing the last saved data. It will update when you are back online.', kind: 'info' })
+      return
+    }
     setRefreshing(true)
     try {
       const { ok, fail } = await syncList(list)
@@ -210,27 +232,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally { setRefreshing(false) }
   }, [syncList, toast, settings.lang])
 
-  const refresh = useCallback(() => { if (cooldown > 0 || refreshing) return; setCooldown(COOLDOWN_S); runRefresh(true) }, [cooldown, refreshing, runRefresh])
+  const refresh = useCallback(() => { if (cooldown > 0 || refreshing) return; if (navigator.onLine !== false) setCooldown(COOLDOWN_S); runRefresh(true) }, [cooldown, refreshing, runRefresh])
+  // Al recuperar la conexión, se actualiza si los datos son antiguos.
+  useEffect(() => { if (online && R.current.wallets.length && (!lastRefresh || Date.now() - lastRefresh > AUTO_REFRESH_MS) && !refreshing) runRefresh(false) }, [online]) // eslint-disable-line react-hooks/exhaustive-deps
   // Al abrir la aplicación: solo se consulta si los datos tienen más de 10 minutos.
   useEffect(() => { if (wallets.length && (!lastRefresh || Date.now() - lastRefresh > AUTO_REFRESH_MS)) runRefresh(false) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const refreshWallet = useCallback(async (id: string) => { await syncList(sourcesOf(R.current.wallets.filter(w => w.id === id))) }, [syncList])
 
-  const addWallet = useCallback(async (name: string, kind: WalletKind, a: WalletAddress) => {
-    if (shared) return ''
-    const w: Wallet = { id: Math.random().toString(36).slice(2, 10), name: name.trim(), kind, addresses: [a], createdAt: Date.now() }
+  const addWallet = useCallback(async (name: string, kind: WalletKind, a: WalletAddress, group?: string) => {
+    if (readonly) return ''
+    const g = cleanGroup(group)
+    const w: Wallet = { id: Math.random().toString(36).slice(2, 10), name: name.trim(), kind, addresses: [a], createdAt: Date.now(), ...(g ? { group: g } : {}) }
     const n = [...R.current.wallets, w]; R.current.wallets = n; setWallets(n)
     await syncList(sourcesOf([w]))
     return w.id
   }, [syncList])
   const addAddress = useCallback(async (walletId: string, a: WalletAddress) => {
-    if (shared) return
+    if (readonly) return
     const n = R.current.wallets.map(w => (w.id === walletId ? { ...w, addresses: [...w.addresses, a] } : w)); R.current.wallets = n; setWallets(n)
     await syncList(a.chains.map(c => ({ key: srcKey(c, a.address), chain: c, address: a.address })))
   }, [syncList])
-  const renameWallet = useCallback((id: string, name: string) => { const n = R.current.wallets.map(w => (w.id === id ? { ...w, name: name.trim() || w.name } : w)); R.current.wallets = n; setWallets(n) }, [])
+  const renameWallet = useCallback((id: string, name: string) => { if (readonly) return; const n = R.current.wallets.map(w => (w.id === id ? { ...w, name: name.trim() || w.name } : w)); R.current.wallets = n; setWallets(n) }, [])
   const setNote = useCallback((walletId: string, moveId: string, text: string) => {
-    if (shared) return
+    if (readonly) return
     const t = text.trim().slice(0, 200)
     const n = R.current.wallets.map(w => {
       if (w.id !== walletId) return w
@@ -240,8 +265,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     })
     R.current.wallets = n; setWallets(n)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const removeWallet = useCallback((id: string) => { const n = R.current.wallets.filter(w => w.id !== id); R.current.wallets = n; setWallets(n) }, [])
-  const removeAddress = useCallback((id: string, address: string) => { const n = R.current.wallets.map(w => (w.id === id ? { ...w, addresses: w.addresses.filter(a => a.address !== address) } : w)).filter(w => w.addresses.length); R.current.wallets = n; setWallets(n) }, [])
+  const setTag = useCallback((walletId: string, moveId: string, tag: TagValue | null) => {
+    if (readonly) return
+    const n = R.current.wallets.map(w => {
+      if (w.id !== walletId) return w
+      const tags = { ...(w.tags ?? {}) }
+      if (tag) tags[moveId] = tag; else delete tags[moveId]
+      return { ...w, tags }
+    })
+    R.current.wallets = n; setWallets(n)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const setGroup = useCallback((id: string, group: string) => {
+    if (readonly) return
+    const g = cleanGroup(group)
+    const n = R.current.wallets.map(w => { if (w.id !== id) return w; const { group: _old, ...rest } = w; return g ? { ...rest, group: g } : rest })
+    R.current.wallets = n; setWallets(n)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const removeWallet = useCallback((id: string) => { if (readonly) return; const n = R.current.wallets.filter(w => w.id !== id); R.current.wallets = n; setWallets(n) }, [])
+  const removeAddress = useCallback((id: string, address: string) => { if (readonly) return; const n = R.current.wallets.map(w => (w.id === id ? { ...w, addresses: w.addresses.filter(a => a.address !== address) } : w)).filter(w => w.addresses.length); R.current.wallets = n; setWallets(n) }, [])
 
   const loadPage = useCallback(async (walletId?: string) => {
     const list = sourcesOf(R.current.wallets.filter(w => !walletId || w.id === walletId)).filter(x => CHAINS[x.chain].history)
@@ -263,10 +304,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const exportBackup = useCallback(() => JSON.stringify({ app: 'romero-tracker-wallets', version: 1, exportedAt: new Date().toISOString(), wallets: R.current.wallets, settings }, null, 2), [settings])
   const importBackup = useCallback((json: string) => {
-    if (shared) return 0
+    if (readonly) return 0
     const d = JSON.parse(json)
     if (d?.app !== 'romero-tracker-wallets' || !Array.isArray(d.wallets)) throw new Error('invalid')
-    const valid: Wallet[] = d.wallets.filter((w: any) => w && typeof w.name === 'string' && Array.isArray(w.addresses)).map((w: any) => ({ id: String(w.id || Math.random().toString(36).slice(2, 10)), name: String(w.name).slice(0, 60), kind: (w.kind in KIND_LABEL ? w.kind : 'other') as WalletKind, createdAt: Number(w.createdAt) || Date.now(), notes: cleanNotes(w.notes), addresses: w.addresses.filter((a: any) => typeof a.address === 'string' && Array.isArray(a.chains)).map((a: any) => ({ address: a.address, family: a.family, chains: a.chains.filter((c: string) => c in CHAINS) })) }))
+    const valid: Wallet[] = d.wallets.filter((w: any) => w && typeof w.name === 'string' && Array.isArray(w.addresses)).map((w: any) => ({ id: String(w.id || Math.random().toString(36).slice(2, 10)), name: String(w.name).slice(0, 60), kind: (w.kind in KIND_LABEL ? w.kind : 'other') as WalletKind, createdAt: Number(w.createdAt) || Date.now(), notes: cleanNotes(w.notes), tags: cleanTags(w.tags), group: cleanGroup(w.group), addresses: w.addresses.filter((a: any) => typeof a.address === 'string' && Array.isArray(a.chains)).map((a: any) => ({ address: a.address, family: a.family, chains: a.chains.filter((c: string) => c in CHAINS) })) }))
     const existing = new Set(R.current.wallets.flatMap(w => w.addresses.map(a => a.address.toLowerCase())))
     const fresh = valid.map(w => ({ ...w, addresses: w.addresses.filter(a => !existing.has(a.address.toLowerCase())) })).filter(w => w.addresses.length)
     const ids = new Set(R.current.wallets.map(w => w.id))
@@ -275,13 +316,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (fresh.length) syncList(sourcesOf(fresh))
     return fresh.length
   }, [syncList])
-  const wipe = useCallback(() => { if (shared) return; wipeAll(); setWallets([]); setSnaps({}); setMsrc({}); setHist({}); setLastRefresh(null) }, [])
+  // ---------- Valores históricos en otras monedas ----------
+  const cur = settings.currency
+  const fxOnDay = useCallback((day: string) => (cur === 'USD' ? 1 : cur === 'EUR' ? null : hfx[`${cur}|${day}`] ?? null), [cur, hfx])
+  const histIn = useCallback((v: HistValue | undefined, ts: number) => {
+    if (!v) return null
+    if (cur === 'USD') return v.usd
+    if (cur === 'EUR') return v.eur
+    const r = hfx[`${cur}|${fxDay(ts)}`]
+    return v.usd != null && r != null ? v.usd * r : null
+  }, [cur, hfx])
+  const fxBusy = useRef(new Set<string>())
+  const ensureFx = useCallback((days: string[]) => {
+    if (cur === 'USD' || cur === 'EUR' || navigator.onLine === false) return
+    const need = [...new Set(days)].filter(d => !(`${cur}|${d}` in R.current.hfx) && !fxBusy.current.has(`${cur}|${d}`))
+    if (!need.length) return
+    need.forEach(d => fxBusy.current.add(`${cur}|${d}`))
+    ratesOnDays(need, cur).then(r => {
+      const add: Record<string, number | null> = {}
+      for (const d of need) add[`${cur}|${d}`] = r[d] ?? null
+      setHfx(h => ({ ...h, ...add }))
+    }).finally(() => need.forEach(d => fxBusy.current.delete(`${cur}|${d}`)))
+  }, [cur])
+  // Al elegir una moneda cuyo cambio aún no tenemos, se descarga (sin esperar a la próxima actualización).
+  useEffect(() => { if (cur !== 'USD' && !(cur === 'EUR' ? fx?.rate : fx?.rates?.[cur]) && navigator.onLine !== false) eurPerUsdNow().then(f => { setFx(f); R.current.fx = f }).catch(() => {}) }, [cur]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Pide los tipos de cambio de las fechas de los movimientos que tienen valor histórico.
+  useEffect(() => { if (cur !== 'USD' && cur !== 'EUR') ensureFx(Object.values(msrc).flatMap(s => s.moves).filter(m => hist[m.id]?.usd != null).map(m => fxDay(m.ts))) }, [cur, hist, msrc, ensureFx])
+
+  const wipe = useCallback(() => { if (readonly) return; wipeAll(); setWallets([]); setSnaps({}); setMsrc({}); setHist({}); setLastRefresh(null) }, [])
 
   const v = useMemo<Ctx>(() => ({
-    ...settings, shared: !!shared, setTheme: set('theme'), setCurrency: set('currency'), setLang: set('lang'), setHideSmall: set('hideSmall'), setHideSpam: set('hideSpam'), setNotice: set('notice'),
+    ...settings, shared: !!shared, readonly, online, histIn, fxOnDay, ensureFx, setTag, setGroup, setTheme: set('theme'), setCurrency: set('currency'), setLang: set('lang'), setHideSmall: set('hideSmall'), setHideSpam: set('hideSpam'), setNotice: set('notice'),
     t: T[settings.lang], L, route, go, setParam, toasts, toast,
     wallets, snaps, msrc, prices, fx, hist, lastRefresh, busy, refreshing, cooldown, loadingMoves,
     refresh, refreshWallet, addWallet, addAddress, setNote, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, priceOf, exportBackup, importBackup, wipe,
-  }), [settings, L, route, go, setParam, toasts, toast, wallets, snaps, msrc, prices, fx, hist, lastRefresh, busy, refreshing, cooldown, loadingMoves, refresh, refreshWallet, addWallet, addAddress, setNote, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, priceOf, exportBackup, importBackup, wipe]) // eslint-disable-line react-hooks/exhaustive-deps
+  }), [settings, online, histIn, fxOnDay, ensureFx, setTag, setGroup, L, route, go, setParam, toasts, toast, wallets, snaps, msrc, prices, fx, hist, lastRefresh, busy, refreshing, cooldown, loadingMoves, refresh, refreshWallet, addWallet, addAddress, setNote, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, priceOf, exportBackup, importBackup, wipe]) // eslint-disable-line react-hooks/exhaustive-deps
   return <C.Provider value={v}>{children}</C.Provider>
 }

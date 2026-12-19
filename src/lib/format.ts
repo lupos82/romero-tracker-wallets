@@ -1,10 +1,22 @@
-export type Currency = 'EUR' | 'USD'
+/** Monedas disponibles (tipos de cambio del BCE vía Frankfurter). */
+export const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CAD', 'AUD', 'MXN', 'BRL', 'PLN', 'SEK', 'NOK', 'DKK', 'CZK', 'CNY'] as const
+export type Currency = (typeof CURRENCIES)[number]
+export const CUR_INFO: Record<Currency, { sym: string; es: string; en: string }> = {
+  EUR: { sym: '€', es: 'Euro', en: 'Euro' }, USD: { sym: '$', es: 'Dólar estadounidense', en: 'US dollar' }, GBP: { sym: '£', es: 'Libra esterlina', en: 'British pound' },
+  CHF: { sym: 'CHF ', es: 'Franco suizo', en: 'Swiss franc' }, JPY: { sym: '¥', es: 'Yen japonés', en: 'Japanese yen' }, CAD: { sym: 'C$', es: 'Dólar canadiense', en: 'Canadian dollar' },
+  AUD: { sym: 'A$', es: 'Dólar australiano', en: 'Australian dollar' }, MXN: { sym: 'MX$', es: 'Peso mexicano', en: 'Mexican peso' }, BRL: { sym: 'R$', es: 'Real brasileño', en: 'Brazilian real' },
+  PLN: { sym: 'zł ', es: 'Esloti polaco', en: 'Polish zloty' }, SEK: { sym: 'SEK ', es: 'Corona sueca', en: 'Swedish krona' }, NOK: { sym: 'NOK ', es: 'Corona noruega', en: 'Norwegian krone' },
+  DKK: { sym: 'DKK ', es: 'Corona danesa', en: 'Danish krone' }, CZK: { sym: 'Kč ', es: 'Corona checa', en: 'Czech koruna' }, CNY: { sym: 'CN¥', es: 'Yuan chino', en: 'Chinese yuan' },
+}
+export const isCurrency = (c: unknown): c is Currency => typeof c === 'string' && (CURRENCIES as readonly string[]).includes(c)
+/** Moneda que se muestra debajo, más pequeña: dólares si la principal es el euro; si no, euros. */
+export const altCur = (c: Currency): Currency => (c === 'EUR' ? 'USD' : 'EUR')
 
 let lang: 'es' | 'en' = 'es'
-let eurRate: number | null = null
+/** Unidades de cada moneda por cada dólar (tipos del BCE). Las fija la aplicación al cargar el tipo de cambio. */
+let rates: Record<string, number> = {}
 export const setFormatLang = (l: 'es' | 'en') => { lang = l }
-/** Euros por cada dólar (tipo del BCE). Lo fija la aplicación al cargar el tipo de cambio. */
-export const setEurRate = (r: number | null) => { eurRate = r }
+export const setRates = (r: Record<string, number> | null | undefined) => { rates = r ?? {} }
 const loc = () => (lang === 'es' ? 'es-ES' : 'en-US')
 
 const cache = new Map<string, Intl.NumberFormat>()
@@ -14,8 +26,8 @@ const get = (min: number, max: number) => {
   return cache.get(k)!
 }
 
-export const conv = (usd: number, cur: Currency) => (cur === 'EUR' ? (eurRate == null ? NaN : usd * eurRate) : usd)
-export const sym = (cur: Currency) => (cur === 'EUR' ? '€' : '$')
+export const conv = (usd: number, cur: Currency) => (cur === 'USD' ? usd : rates[cur] != null ? usd * rates[cur] : NaN)
+export const sym = (cur: Currency) => CUR_INFO[cur]?.sym ?? cur + ' '
 
 type Opts = { compact?: boolean; dp?: number; sign?: boolean }
 /** Importe ya expresado en la moneda indicada (sin conversión). */

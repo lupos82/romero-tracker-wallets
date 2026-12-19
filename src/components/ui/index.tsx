@@ -141,7 +141,7 @@ export function Sheet({ open, onClose, title, subtitle, children, footer, width 
   return (
     <div className="fixed inset-0 z-40">
       <div className="absolute inset-0 animate-fade-in bg-black/30" onClick={onClose} />
-      <aside className={cn('absolute inset-y-0 right-0 flex w-full animate-slide-in-right flex-col border-l border-line bg-surface shadow-pop', width)}>
+      <aside role="dialog" aria-modal className={cn('absolute inset-y-0 right-0 flex w-full animate-slide-in-right flex-col border-l border-line bg-surface shadow-pop', width)}>
         <div className="flex items-start gap-3 border-b border-line px-5 py-4">
           <div className="min-w-0 flex-1"><div className="text-[15px] font-semibold">{title}</div>{subtitle && <div className="mt-0.5 text-xs text-muted">{subtitle}</div>}</div>
           <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Cerrar panel"><X className="h-4 w-4" /></Button>

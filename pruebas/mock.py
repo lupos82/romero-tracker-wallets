@@ -20,9 +20,10 @@ def prices(ids):
 def handle(url, method, body):
     u = urlparse(url); h = u.netloc; p = u.path; q = parse_qs(u.query)
     if h == 'api.frankfurter.dev':
-        if p.endswith('latest'): return {'amount': 1, 'base': 'USD', 'date': '2026-12-02', 'rates': {'EUR': 0.9}}
+        if p.endswith('latest'): return {'amount': 1, 'base': 'USD', 'date': '2026-12-02', 'rates': {'EUR': 0.9, 'GBP': 0.8, 'JPY': 150.0}}
         a, b = p.split('/')[-1].split('..')
-        return {'rates': {a: {'EUR': 0.92}, b: {'EUR': 0.91}, '2026-11-20': {'EUR': 0.915}}}
+        to = (q.get('to') or ['EUR'])[0]; v = {'EUR': (0.92, 0.91, 0.915), 'GBP': (0.8, 0.8, 0.8)}.get(to, (1, 1, 1))
+        return {'rates': {a: {to: v[0]}, b: {to: v[1]}, '2026-11-20': {to: v[2]}}}
     if h == 'coins.llama.fi':
         if p.startswith('/prices/current/'): return prices(unquote(p.split('/prices/current/')[1]).split(','))
         if p == '/batchHistorical':

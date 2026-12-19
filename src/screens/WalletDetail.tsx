@@ -1,4 +1,4 @@
-import { ArrowLeft, Download, Share2, ExternalLink, Info, Loader2, Pencil, Plus, RefreshCw, Trash2, TriangleAlert, X } from 'lucide-react'
+import { ArrowLeft, Download, FolderOpen, Share2, ExternalLink, Info, Loader2, Pencil, Plus, RefreshCw, Trash2, TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
 import { CHAINS } from '../lib/chains'
 import { ago, dayLong, money } from '../lib/format'
@@ -7,10 +7,11 @@ import { srcKey, useApp } from '../lib/store'
 import { Addr, ChainDot, CoinLogo, ExplorerLink, fmtAmount, Money, OtherMoney, WalletAvatar } from '../components/brand'
 import { Button, Card, Checkbox, cn, Modal, Segmented } from '../components/ui'
 import { MoveRow } from './Home'
-import { DeleteModal, RenameModal, ShareModal } from './Wallets'
+import { DeleteModal, GroupModal, RenameModal, ShareModal } from './Wallets'
 
 export default function WalletDetail({ id }: { id: string }) {
-  const { go, currency, hideSpam, setHideSpam, hideSmall, setHideSmall, wallets, snaps, refreshWallet, loadMoreMoves, loadingMoves, removeAddress, L, shared } = useApp()
+  const { go, currency, hideSpam, setHideSpam, hideSmall, setHideSmall, wallets, snaps, refreshWallet, loadMoreMoves, loadingMoves, removeAddress, L, readonly: shared } = useApp()
+  const [grp, setGrp] = useState(false)
   const w = wallets.find(x => x.id === id)
   const [tab, setTab] = useState<'coins' | 'moves'>('coins')
   const [busy, setBusy] = useState(false)
@@ -42,6 +43,7 @@ export default function WalletDetail({ id }: { id: string }) {
           <WalletAvatar kind={w.kind} name={w.name} size={56} />
           <div className="min-w-0 flex-1">
             <h1 className="flex items-center gap-2 text-[24px] font-semibold tracking-tight md:text-[28px]">{w.name}{!shared && <button onClick={() => setRen(w.id)} className="text-faint hover:text-fg" aria-label={L('Cambiar nombre', 'Rename')}><Pencil className="h-4 w-4" /></button>}</h1>
+            {(w.group || !shared) && <button disabled={shared} onClick={() => setGrp(true)} className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-raised px-2.5 py-0.5 text-[12.5px] text-muted hover:text-fg disabled:hover:text-muted"><FolderOpen className="h-3.5 w-3.5" />{w.group ?? L('Sin grupo · añadir a un grupo', 'No group · add to a group')}</button>}
             <div className="mt-3 text-[36px] font-semibold leading-none tracking-tight tnum md:text-[44px]">{nothing ? (s.loading ? <Loader2 className="h-9 w-9 animate-spin text-muted" /> : '—') : money(total, currency, { dp: 2 })}</div>
             <div className="mt-1.5 text-[15px] text-muted">{!nothing && <OtherMoney usd={total} />}{s.updatedAt && <span className="ml-2 text-[13px] text-faint">· {L(`actualizada ${ago(s.updatedAt)}`, `updated ${ago(s.updatedAt)}`)}</span>}</div>
           </div>
@@ -110,6 +112,7 @@ export default function WalletDetail({ id }: { id: string }) {
         )}
       </Card>
       <DeleteModal id={del} onClose={() => setDel(null)} />
+      <GroupModal id={grp ? w.id : null} onClose={() => setGrp(false)} />
       <RenameModal id={ren} onClose={() => setRen(null)} />
       <ShareModal walletIds={share} onClose={() => setShare(null)} />
       <Modal open={!!rmAddr} onClose={() => setRmAddr(null)} title={L('¿Quitar esta dirección?', 'Remove this address?')} footer={<><Button variant="ghost" size="lg" onClick={() => setRmAddr(null)}>{L('Cancelar', 'Cancel')}</Button><Button variant="danger" size="lg" onClick={() => { removeAddress(w.id, rmAddr!); setRmAddr(null) }}>{L('Quitar', 'Remove')}</Button></>}>

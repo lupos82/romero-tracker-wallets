@@ -1,11 +1,12 @@
 import { ArrowDownLeft, ArrowUpRight, ExternalLink, ShieldCheck } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { CHAINS, type ChainId } from '../lib/chains'
-import { fiat, money, short, type Currency } from '../lib/format'
+import { altCur, fiat, money, short } from '../lib/format'
+import { TAG_INFO, type TagId } from '../lib/tags'
 import type { AssetInfo } from '../lib/portfolio'
 import { KIND_LABEL, useApp, type WalletKind } from '../lib/store'
 import { cn, CopyButton } from './ui'
-import logoUrl from '../assets/logo.webp'
+import logoUrl from '../assets/logo.svg'
 
 /** Logotipo de Romero’s Tracker Wallets. */
 export function LogoMark({ size = 52 }: { size?: number }) {
@@ -59,12 +60,19 @@ export function Money({ usd, className, compact, dp }: { usd: number | null; cla
 export function OtherMoney({ usd, className }: { usd: number | null; className?: string }) {
   const { currency } = useApp()
   if (usd == null) return null
-  return <span className={cn('tnum', className)}>{money(usd, currency === 'EUR' ? 'USD' : 'EUR', { dp: 2 })}</span>
+  return <span className={cn('tnum', className)}>{money(usd, altCur(currency), { dp: 2 })}</span>
 }
-/** Valor histórico de un movimiento (USD y EUR calculados con los datos de su fecha). */
-export function HistMoney({ v, cur, className }: { v: { usd: number | null; eur: number | null } | undefined; cur: Currency; className?: string }) {
-  const x = cur === 'EUR' ? v?.eur : v?.usd
-  return <span className={cn('tnum', className)}>{fiat(x ?? null, cur, { dp: 2 })}</span>
+/** Valor histórico de un movimiento en la moneda principal (precio y tipo de cambio de su fecha). */
+export function HistMoney({ v, ts, className }: { v: { usd: number | null; eur: number | null } | undefined; ts: number; className?: string }) {
+  const { currency, histIn } = useApp()
+  return <span className={cn('tnum', className)}>{fiat(histIn(v, ts), currency, { dp: 2 })}</span>
+}
+/** Etiqueta de un movimiento (Pago, Cobro, Traspaso…). */
+export function TagBadge({ tag, auto, className }: { tag: TagId; auto?: boolean; className?: string }) {
+  const { L } = useApp()
+  const t = TAG_INFO[tag]
+  const label = tag === 'traspaso' ? L('Traspaso', 'Transfer') : L(t.es, t.en)
+  return <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-px text-[11px] font-medium', className)} style={{ background: t.color + '1f', color: t.color }} title={auto ? L('Etiqueta automática: la otra dirección también es tuya', 'Automatic tag: the other address is also yours') : L(t.es, t.en)}><span className="h-1.5 w-1.5 rounded-full" style={{ background: t.color }} />{label}{auto && ' ·A'}</span>
 }
 export const fmtAmount = (n: number) => new Intl.NumberFormat(document.documentElement.lang === 'en' ? 'en-US' : 'es-ES', { maximumFractionDigits: n === 0 ? 0 : Math.abs(n) < 0.0001 ? 10 : Math.abs(n) < 1 ? 6 : Math.abs(n) < 100 ? 4 : 2, useGrouping: 'always' } as unknown as Intl.NumberFormatOptions).format(n)
 

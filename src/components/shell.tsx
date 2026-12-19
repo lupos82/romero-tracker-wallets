@@ -1,8 +1,9 @@
-import { ArrowLeftRight, CircleCheck, Download, Home, Info, Moon, Plus, RefreshCw, Settings, Sun, Wallet, XCircle , GraduationCap, HelpCircle} from 'lucide-react'
+import { ArrowLeftRight, CircleCheck, Download, Home, Info, Moon, Plus, RefreshCw, Settings, Sun, Wallet, WifiOff, XCircle, GraduationCap, HelpCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useApp } from '../lib/store'
 import { Logo } from './brand'
-import { Button, cn, Segmented } from './ui'
+import { Button, cn, Select } from './ui'
+import { ago, CURRENCIES, CUR_INFO, type Currency } from '../lib/format'
 
 export const NAV = [
   { to: '/inicio', key: 'home' as const, icon: Home },
@@ -18,11 +19,11 @@ const navFor = (shared: boolean) => (shared ? NAV.filter(n => n.key !== 'setting
 const bottomFor = (shared: boolean) => navFor(shared).filter(n => n.key !== 'tutorial')
 
 function Sidebar() {
-  const { route, go, t, L, shared } = useApp()
+  const { route, go, t, L, shared, readonly } = useApp()
   return (
     <aside className="hidden w-[248px] shrink-0 flex-col border-r border-line bg-sidebar lg:flex">
       <div className="px-5 pb-4 pt-5"><Logo /></div>
-      {!shared && <div className="px-4"><Button variant="primary" size="lg" className="h-12 w-full rounded-xl text-[15px]" onClick={() => go('/wallets?modal=add')}><Plus className="h-5 w-5" />{t.add}</Button></div>}
+      {!readonly && <div className="px-4"><Button variant="primary" size="lg" className="h-12 w-full rounded-xl text-[15px]" onClick={() => go('/wallets?modal=add')}><Plus className="h-5 w-5" />{t.add}</Button></div>}
       <nav className="mt-5 flex-1 space-y-1 px-3">
         {navFor(shared).map(n => {
           const active = route.path.startsWith(n.to)
@@ -39,13 +40,23 @@ function Sidebar() {
   )
 }
 
+/** Selector de moneda principal (todas las del BCE). */
+export function CurrencySelect({ value, onChange, compact }: { value: Currency; onChange: (c: Currency) => void; compact?: boolean }) {
+  const { L } = useApp()
+  return (
+    <Select aria-label={L('Moneda principal', 'Main currency')} title={L('Moneda principal', 'Main currency')} className={compact ? 'w-[96px]' : 'w-full sm:w-[260px]'} value={value} onChange={e => onChange(e.target.value as Currency)}>
+      {CURRENCIES.map(c => <option key={c} value={c}>{compact ? `${CUR_INFO[c].sym.trim()} ${c}`.replace(/^(\w+) \1$/, '$1') : `${c} · ${L(CUR_INFO[c].es, CUR_INFO[c].en)}`}</option>)}
+    </Select>
+  )
+}
+
 function Topbar() {
   const { theme, setTheme, currency, setCurrency, lang, setLang, refresh, refreshing, cooldown, t, L, wallets, go } = useApp()
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-line bg-bg/85 px-4 backdrop-blur-md md:px-8">
       <div className="lg:hidden"><Logo compact /></div>
       <div className="ml-auto flex items-center gap-2">
-        <Segmented value={currency} onChange={setCurrency} options={[{ id: 'EUR', label: '€ EUR' }, { id: 'USD', label: '$ USD' }]} />
+        <CurrencySelect value={currency} onChange={setCurrency} compact />
         <Button variant="outline" size="md" className="h-9 rounded-lg" onClick={refresh} disabled={refreshing || cooldown > 0 || !wallets.length} title={cooldown > 0 ? L(`Podrás actualizar de nuevo en ${cooldown} s`, `You can refresh again in ${cooldown} s`) : L('Actualizar saldos', 'Refresh balances')}>
           <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} /><span className="hidden sm:inline">{refreshing ? L('Actualizando…', 'Refreshing…') : cooldown > 0 ? `${t.refresh} (${cooldown} s)` : t.refresh}</span>
         </Button>
@@ -83,6 +94,19 @@ function Toasts() {
   )
 }
 
+/** Aviso cuando no hay internet: se ven los últimos datos guardados. */
+function OfflineBanner() {
+  const { online, readonly, shared, lastRefresh, L } = useApp()
+  const cloudOffline = readonly && !shared
+  if (online && !cloudOffline) return null
+  return (
+    <div role="status" className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 bg-raised px-4 py-2 text-center text-[13px]">
+      <WifiOff className="h-4 w-4 shrink-0 text-pending" />
+      <span><b>{L('Sin conexión.', 'Offline.')}</b> {lastRefresh ? L(`Ves los últimos datos guardados (${ago(lastRefresh)}).`, `You are seeing the last saved data (${ago(lastRefresh)}).`) : L('Ves los últimos datos guardados.', 'You are seeing the last saved data.')} {cloudOffline ? L('Tu cuenta está en modo lectura hasta que vuelvas a tener internet.', 'Your account is read-only until you are back online.') : L('Se actualizarán solos al volver internet.', 'They will update when you are back online.')}</span>
+    </div>
+  )
+}
+
 function SharedBanner() {
   const { shared, L } = useApp()
   if (!shared) return null
@@ -98,6 +122,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-full flex-col">
       <SharedBanner />
+      <OfflineBanner />
       <div className="flex min-h-0 flex-1">
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col">
