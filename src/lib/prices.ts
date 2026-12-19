@@ -68,29 +68,38 @@ export async function historicalPrices(reqs: { id: string; ts: number }[]): Prom
 }
 export const histKey = hourKey
 
-/** Tipo de cambio actual: euros por cada dólar. */
-export async function eurPerUsdNow(): Promise<{ rate: number; date: string }> {
-  const r = await fetchJson<any>(`${FX}/latest?from=USD&to=EUR`)
-  return { rate: Number(r.rates.EUR), date: r.date }
+export interface Fx { rate: number; date: string; rates?: Record<string, number> }
+/** Tipos de cambio actuales por cada dólar (rate = euros por dólar; rates = todas las monedas del BCE). */
+export async function eurPerUsdNow(): Promise<Fx> {
+  const r = await fetchJson<any>(`${FX}/latest?from=USD`)
+  const rates: Record<string, number> = {}
+  for (const [k, v] of Object.entries<any>(r?.rates ?? {})) if (Number.isFinite(Number(v))) rates[k] = Number(v)
+  if (!rates.EUR) throw new Error('fx')
+  return { rate: rates.EUR, date: r.date, rates }
 }
 
 const day = (ts: number) => new Date(ts).toISOString().slice(0, 10)
 /** Tipos de cambio diarios del BCE para un conjunto de fechas (si es festivo, el último día hábil anterior). */
 export async function eurPerUsdOn(timestamps: number[]): Promise<Record<string, number | null>> {
-  const days = [...new Set(timestamps.map(day))].sort()
+  return ratesOnDays(timestamps.map(day), 'EUR')
+}
+/** Tipos del BCE (unidades por dólar) para días AAAA-MM-DD y cualquier moneda. */
+export async function ratesOnDays(dayList: string[], to: string): Promise<Record<string, number | null>> {
+  const days = [...new Set(dayList)].sort()
   const out: Record<string, number | null> = {}
-  const need = days.filter(d => { const h = cacheGet<number>('fx', d); if (h !== undefined) { out[d] = h; return false } return true })
+  const ck = (d: string) => (to === 'EUR' ? d : `${to}:${d}`)
+  const need = days.filter(d => { const h = cacheGet<number>('fx', ck(d)); if (h !== undefined) { out[d] = h; return false } return true })
   if (need.length) {
     const start = new Date(Date.parse(need[0]) - 7 * 864e5).toISOString().slice(0, 10)
     const end = need[need.length - 1]
     try {
-      const r = await fetchJson<any>(`${FX}/${start}..${end}?from=USD&to=EUR`)
-      const series = Object.entries<any>(r?.rates ?? {}).map(([d, v]) => [d, Number(v.EUR)] as const).sort()
+      const r = await fetchJson<any>(`${FX}/${start}..${end}?from=USD&to=${to}`)
+      const series = Object.entries<any>(r?.rates ?? {}).map(([d, v]) => [d, Number(v[to])] as const).sort()
       for (const d of need) {
         let rate: number | null = null
         for (const [sd, v] of series) { if (sd <= d) rate = v; else break }
         out[d] = rate
-        if (rate != null && Date.now() - Date.parse(d) > 2 * 864e5) cacheSet('fx', d, rate)
+        if (rate != null && Date.now() - Date.parse(d) > 2 * 864e5) cacheSet('fx', ck(d), rate)
       }
     } catch { for (const d of need) out[d] = null }
   }

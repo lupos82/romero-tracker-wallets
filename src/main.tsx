@@ -11,6 +11,11 @@ declare global {
   }
 }
 
+// Copia de la app para abrirla sin conexión (solo en HTTPS o en local).
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}) })
+}
+
 // Primero se resuelve la sesión (invitado o cuenta) y después se pinta la app.
 Promise.resolve(window.RTWAccount ? window.RTWAccount.start() : true).then(ready => {
   if (!ready) return

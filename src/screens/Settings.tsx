@@ -3,6 +3,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { download } from '../lib/exporters'
 import { ymd } from '../lib/format'
 import { PROVIDERS } from '../lib/providers'
+import { CurrencySelect } from '../components/shell'
 import { useApp } from '../lib/store'
 import { PageTitle, WatchOnlyNote } from '../components/brand'
 import { Button, Card, Modal, Segmented, Switch } from '../components/ui'
@@ -27,7 +28,7 @@ export default function Settings() {
     <div className="animate-fade-in space-y-5">
       <PageTitle title={L('Configuración', 'Settings')} />
       <Card className="rounded-2xl">
-        <Row title={L('Moneda principal', 'Main currency')} desc={L('La otra moneda se muestra siempre debajo, más pequeña.', 'The other currency is always shown below, smaller.')}><Segmented value={currency} onChange={setCurrency} options={[{ id: 'EUR', label: L('€ Euros', '€ Euros') }, { id: 'USD', label: L('$ Dólares', '$ Dollars') }]} /></Row>
+        <Row title={L('Moneda principal', 'Main currency')} desc={L('Debajo del total se muestra también en dólares (o en euros, si eliges dólares). Tipos de cambio del Banco Central Europeo.', 'The total is also shown below in dollars (or in euros if you pick dollars). Exchange rates from the European Central Bank.')}><CurrencySelect value={currency} onChange={setCurrency} /></Row>
         <Row title={L('Idioma', 'Language')}><Segmented value={lang} onChange={setLang} options={[{ id: 'es', label: <><Languages className="h-3.5 w-3.5" />Español</> }, { id: 'en', label: 'English' }]} /></Row>
         <Row title={L('Apariencia', 'Appearance')}><Segmented value={theme} onChange={setTheme} options={[{ id: 'light', label: <><Sun className="h-3.5 w-3.5" />{L('Claro', 'Light')}</> }, { id: 'dark', label: <><Moon className="h-3.5 w-3.5" />{L('Oscuro', 'Dark')}</> }]} /></Row>
         <Row title={L('Ocultar saldos y movimientos muy pequeños', 'Hide very small balances and movements')} desc={L('Valor inferior a 1 € (o 1 $) y envíos de 0. Así se ocultan los envíos trampa para envenenar tu historial.', 'Worth less than €1 (or $1) and zero transfers. This hides address-poisoning tricks.')}><Switch checked={hideSmall} onChange={setHideSmall} label={L('Ocultar saldos pequeños', 'Hide small balances')} /></Row>
@@ -55,7 +56,7 @@ export default function Settings() {
           <li>• {L('Sin publicidad, sin cookies de seguimiento, sin rastreadores y sin analítica.', 'No ads, no tracking cookies, no trackers and no analytics.')}</li>
         </ul>
       </Card>
-      <p className="text-center text-[12px] text-faint">Romero’s Tracker Wallets · {L('gratuito y de código abierto', 'free and open source')} · v1.4</p>
+      <p className="text-center text-[12px] text-faint">Romero’s Tracker Wallets · {L('gratuito y de código abierto', 'free and open source')} · v1.5</p>
       <Modal open={confirmWipe} onClose={() => setConfirmWipe(false)} title={L('¿Borrar todas las wallets del modo o cuenta actual?', 'Delete all wallets from the current mode or account?')} subtitle={L('Tus criptomonedas no se ven afectadas. Si has iniciado sesión, se borrará la lista guardada en la nube y el cambio afectará a tus otros dispositivos al sincronizar.', 'Your crypto is not affected. If signed in, the saved cloud list will be cleared and the change will affect your other devices when synced.')} footer={<><Button variant="ghost" size="lg" onClick={() => setConfirmWipe(false)}>{L('Cancelar', 'Cancel')}</Button><Button variant="danger" size="lg" onClick={() => { setConfirmWipe(false); wipe(); toast({ title: L('Lista borrada. Si estás conectado, comprueba el estado de sincronización.', 'List cleared. If signed in, check the sync status.'), kind: 'info' }) }}>{L('Borrar todo', 'Delete everything')}</Button></>}>
         <p className="text-[14px]">{L('Te recomendamos descargar antes una copia de seguridad.', 'We recommend downloading a backup first.')}</p>
       </Modal>

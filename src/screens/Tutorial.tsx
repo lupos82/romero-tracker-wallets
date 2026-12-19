@@ -68,7 +68,13 @@ function topics(L: L): Topic[] {
           L('Actualizar: vuelve a consultar solo esa wallet.', 'Refresh: reads only that wallet again.'),
           L('Cambiar nombre: también con el lápiz junto al nombre.', 'Rename: also with the pencil next to the name.'),
           L('Añadir dirección: suma otra dirección a la misma wallet.', 'Add address: adds another address to the same wallet.'),
+          L('Poner en un grupo / Cambiar de grupo: por ejemplo «Personal», «Empresa» o «Ahorro».', 'Add to a group / Change group: for example "Personal", "Business" or "Savings".'),
           L('Eliminar: la quita de la app. Tus criptomonedas no se ven afectadas.', 'Delete: removes it from the app. Your crypto is not affected.'),
+        ] },
+        { kind: 'steps', title: L('Agrupar wallets (por ejemplo, lo personal y lo de la empresa)', 'Grouping wallets (e.g. personal and business)'), items: [
+          L('Al añadir una wallet, escribe un grupo en «Grupo (opcional)» o toca uno de los propuestos. Para una wallet que ya tienes: Mis wallets → ⋯ → «Poner en un grupo».', 'When adding a wallet, type a group in "Group (optional)" or tap a suggested one. For an existing wallet: My wallets → ⋯ → "Add to a group".'),
+          L('En Mis wallets aparecen separadas por grupo, cada una con su total, y arriba puedes elegir ver solo un grupo.', 'In My wallets they appear by group, each with its total, and at the top you can choose to see a single group.'),
+          L('En Inicio, la tarjeta «Por grupo» te dice cuánto hay en cada uno. En Movimientos y Exportar puedes filtrar por grupo.', 'On Home, the "By group" card shows how much is in each one. In Activity and Export you can filter by group.'),
         ] },
         { kind: 'go', label: L('Ir a Mis wallets', 'Go to My wallets'), to: '/wallets' },
       ],
@@ -78,7 +84,7 @@ function topics(L: L): Topic[] {
       intro: L('La pantalla de Inicio resume todo tu patrimonio.', 'The Home screen summarises your whole portfolio.'),
       blocks: [
         { kind: 'list', items: [
-          L('Valor total: arriba, en tu moneda principal; debajo, en la otra (€ o $). Cambia la moneda con el selector «€ EUR / $ USD» de arriba.', 'Total value: at the top, in your main currency; below, in the other (€ or $). Switch with the "€ EUR / $ USD" selector at the top.'),
+          L('Valor total: arriba, en tu moneda principal; debajo, en dólares (o en euros, si tu moneda principal es el dólar). Cambia la moneda con el selector de arriba (€ EUR): hay euros, dólares, libras, francos suizos, yenes, pesos mexicanos, reales y más.', 'Total value: at the top, in your main currency; below, in dollars (or in euros if your main currency is the dollar). Change the currency with the selector at the top (€ EUR): euros, dollars, pounds, Swiss francs, yen, Mexican pesos, reais and more.'),
           L('Tus criptomonedas: toca una para verla desglosada por red y por wallet.', 'Your crypto: tap one to see it split by network and wallet.'),
           L('Distribución: qué porcentaje es cada criptomoneda.', 'Breakdown: what percentage each asset represents.'),
           L('Evolución de tu patrimonio: un punto por cada día que abres la app (7 días, 1 mes, 3 meses, 1 año o todo).', 'Portfolio over time: one point for each day you open the app (7 days, 1 month, 3 months, 1 year or all).'),
@@ -94,12 +100,12 @@ function topics(L: L): Topic[] {
       ],
     },
     {
-      id: 'movimientos', icon: ArrowLeftRight, title: L('Movimientos y comentarios', 'Activity and comments'),
+      id: 'movimientos', icon: ArrowLeftRight, title: L('Movimientos, etiquetas y comentarios', 'Activity, tags and comments'),
       intro: L('Aquí ves todo lo que has recibido y enviado, agrupado por días.', 'Here you see everything you received and sent, grouped by day.'),
       blocks: [
         { kind: 'list', title: L('Filtrar y buscar', 'Filter and search'), items: [
           L('Todos / ↓ Entradas / ↑ Salidas: elige qué tipo ver.', 'All / ↓ In / ↑ Out: choose which type to see.'),
-          L('Filtros: por wallet, red, criptomoneda y fechas (desde / hasta).', 'Filters: by wallet, network, asset and dates (from / to).'),
+          L('Filtros: por wallet, grupo, red, criptomoneda, etiqueta y fechas (desde / hasta).', 'Filters: by wallet, group, network, asset, tag and dates (from / to).'),
           L('Buscador: encuentra un movimiento por su comentario, su identificador (hash) o una dirección.', 'Search: find a movement by its comment, its ID (hash) or an address.'),
         ] },
         { kind: 'steps', title: L('Poner un comentario a un movimiento', 'Adding a comment to a movement'), items: [
@@ -107,6 +113,12 @@ function topics(L: L): Topic[] {
           L('Escribe en «Comentario», por ejemplo «Pago de factura 2026-118».', 'Type in "Comment", for example "Invoice 2026-118 payment".'),
           L('Pulsa «Guardar». El comentario aparecerá en la lista, en el buscador y en las exportaciones.', 'Press "Save". The comment will appear in the list, in search and in exports.'),
         ] },
+        { kind: 'steps', title: L('Etiquetar un movimiento (Pago, Cobro, Compra…)', 'Tagging a movement (Payment, Income, Buy…)'), items: [
+          L('Toca el movimiento para abrir su detalle.', 'Tap the movement to open its details.'),
+          L('En «Etiqueta», toca una: Pago, Cobro, Compra, Venta, Traspaso entre mis wallets, Comisión u Otro. Se guarda al momento; tócala otra vez para quitarla.', 'Under "Tag", tap one: Payment, Income, Buy, Sell, Transfer between my wallets, Fee or Other. It is saved at once; tap it again to remove it.'),
+          L('La etiqueta aparece en la lista, se puede filtrar y sale en la columna «Etiqueta» al exportar.', 'The tag appears in the list, can be filtered and is included in the "Tag" column when exporting.'),
+        ] },
+        { kind: 'tip', text: L('Si envías algo de una wallet tuya a otra que también tienes en la app, lo marcamos solos como «Traspaso» (con «·A» de automático). Con el filtro «Todas menos traspasos entre mis wallets» ves solo las entradas y salidas reales.', 'If you send something from one of your wallets to another one you also have in the app, we tag it "Transfer" automatically (with "·A" for automatic). With the filter "All except transfers between my wallets" you only see real incoming and outgoing transfers.') },
         { kind: 'list', title: L('En el detalle de cada movimiento', 'In each movement’s details'), items: [
           L('Valor en el momento del movimiento (con el precio y el cambio de ese día).', 'Value at the time of the movement (with that day’s price and rate).'),
           L('Desde / hacia, cantidad exacta e identificador, con botón para copiarlos.', 'From / to, exact amount and ID, with a copy button.'),
@@ -177,7 +189,7 @@ function topics(L: L): Topic[] {
       ],
     },
     {
-      id: 'movil', icon: Smartphone, title: L('Instalar en el móvil', 'Install on your phone'),
+      id: 'movil', icon: Smartphone, title: L('Móvil y sin conexión', 'Phone and offline'),
       intro: L('Puedes tener la app como un icono más en tu móvil, sin pasar por la tienda de aplicaciones.', 'You can have the app as an icon on your phone, without going through the app store.'),
       blocks: [
         { kind: 'steps', title: 'Android (Chrome)', items: [
@@ -189,6 +201,12 @@ function topics(L: L): Topic[] {
           L('Abre la web en Safari.', 'Open the website in Safari.'),
           L('Pulsa el botón Compartir (el cuadrado con la flecha hacia arriba).', 'Tap the Share button (the square with the up arrow).'),
           L('Pulsa «Añadir a pantalla de inicio» y luego «Añadir».', 'Tap "Add to Home Screen" and then "Add".'),
+        ] },
+        { kind: 'list', title: L('Sin conexión', 'Offline'), items: [
+          L('Si no tienes internet (en el avión, con poca cobertura…), la app se abre igualmente y te enseña los últimos datos guardados, con un aviso arriba.', 'If you have no internet (on a plane, poor coverage…), the app still opens and shows the last saved data, with a notice at the top.'),
+          L('Con cuenta, se abre la última copia de tus wallets en modo lectura: no puedes cambiar nada hasta volver a tener internet.', 'With an account, the last copy of your wallets opens read-only: you cannot change anything until you are back online.'),
+          L('Al volver la conexión, los datos se actualizan solos.', 'When the connection returns, data updates on its own.'),
+          L('Funciona después de haber abierto la app al menos una vez con internet en ese dispositivo.', 'It works after you have opened the app at least once with internet on that device.'),
         ] },
         { kind: 'tip', text: L('Se abre a pantalla completa, como una app normal. Si inicias sesión, verás las mismas wallets que en el ordenador.', 'It opens full screen, like a normal app. If you sign in, you will see the same wallets as on your computer.') },
       ],

@@ -17,11 +17,42 @@
   const tr = (es, en) => lang() === 'en' ? en : es;
   const readGuest = key => { try { return localStorage.getItem(prefix + key); } catch { return null; } };
   const putGuest = (key, val) => { try { localStorage.setItem(prefix + key, val); } catch {} };
+  /* Copia local por cuenta (solo en este dispositivo): saldos y movimientos ya consultados y
+   * la última copia de la nube, para poder abrir la app sin conexión. Se borra al cerrar sesión. */
+  const userKey = key => prefix + 'u:' + uid + ':' + key;
+  const readUser = key => { try { return uid ? localStorage.getItem(userKey(key)) : null; } catch { return null; } };
+  const putUser = (key, val) => { try { if (uid) localStorage.setItem(userKey(key), val); } catch {} };
+  const dropUser = id => { try { Object.keys(localStorage).filter(k => k.startsWith(prefix + 'u:' + id + ':')).forEach(k => localStorage.removeItem(k)); if (localStorage.getItem(prefix + 'lastuid') === id) localStorage.removeItem(prefix + 'lastuid'); } catch {} };
+  const saveCloudCopy = () => { if (!baseline) return; putUser('cloud', JSON.stringify({ ...baseline, revision, email })); try { localStorage.setItem(prefix + 'lastuid', uid); } catch {} };
+  /* Sin conexión: se abre la última copia guardada, en modo solo lectura. */
+  function openOffline(id) {
+    uid = id; let c = null;
+    try { c = JSON.parse(readUser('cloud') || 'null'); } catch {}
+    if (!c || typeof c.wallets !== 'string' || typeof c.settings !== 'string') return false;
+    scope = 'cloud-offline'; email = c.email || ''; mem.clear(); mem.set('wallets', c.wallets); mem.set('settings', c.settings);
+    window.addEventListener('online', () => { if (!locked) { rootLock(); location.reload(); } }, { once: true });
+    setStatus('ready'); return true;
+  }
+  const isNetErr = e => navigator.onLine === false || ['unavailable', 'firestore/unavailable', 'auth/network-request-failed'].includes(e?.code) || /network|offline|fetch/i.test(String(e?.message || ''));
   const parse = (s, fallback) => s == null ? fallback : JSON.parse(s);
   const config = window.RTW_FIREBASE_CONFIG || {};
   const configured = ['apiKey','authDomain','projectId','appId'].every(k => typeof config[k] === 'string' && config[k].trim());
   const webOrigin = location.protocol === 'https:' || (location.protocol === 'http:' && ['localhost','127.0.0.1'].includes(location.hostname));
-  const chains = new Set(['ethereum','polygon','bsc','arbitrum','optimism','base','avalanche','bitcoin','tron','solana']);
+  /* Redes permitidas por familia de dirección (igual que src/lib/chains.ts). */
+  const EVM = ['ethereum','polygon','bsc','arbitrum','optimism','base','avalanche','hyperliquid','xdc'];
+  const FAMILIES = {
+    evm: [EVM, /^0x[0-9a-fA-F]{40}$/],
+    btc: [['bitcoin'], /^(?:[13][1-9A-HJ-NP-Za-km-z]{25,34}|bc1[0-9a-zA-Z]{11,87})$/],
+    tron: [['tron'], /^T[1-9A-HJ-NP-Za-km-z]{33}$/],
+    sol: [['solana'], /^[1-9A-HJ-NP-Za-km-z]{32,44}$/],
+    xrp: [['xrp'], /^r[1-9A-HJ-NP-Za-km-z]{24,34}$/],
+    xlm: [['stellar'], /^G[A-Z2-7]{55}$/],
+    icp: [['icp'], /^(?:[0-9a-f]{64}|[a-z2-7]{5}(?:-[a-z2-7]{5}){9}-[a-z2-7]{3})$/],
+    xpr: [['xpr'], /^[a-z1-5.]{1,12}$/],
+    qubic: [['qubic'], /^[A-Z]{60}$/],
+  };
+  const TAGS = ['pago','cobro','compra','venta','traspaso','comision','otro','none'];
+  const CURRENCIES = ['EUR','USD','GBP','CHF','JPY','CAD','AUD','MXN','BRL','PLN','SEK','NOK','DKK','CZK','CNY'];
   /* Comentarios de movimientos: texto corto por id de movimiento. */
   function notesOf(n) {
     if (!n || typeof n !== 'object' || Array.isArray(n)) return {};
@@ -29,6 +60,14 @@
     for (const [k, v] of Object.entries(n)) { if (typeof k === 'string' && k.length <= 200 && typeof v === 'string' && v.trim() && v.length <= 200 && ++c <= 2000) o[k] = v; }
     return c ? { notes: o } : {};
   }
+  /* Etiquetas de movimientos y grupo de la wallet. */
+  function tagsOf(t) {
+    if (!t || typeof t !== 'object' || Array.isArray(t)) return {};
+    const o = {}; let c = 0;
+    for (const [k, v] of Object.entries(t)) { if (typeof k === 'string' && k.length <= 200 && TAGS.includes(v) && ++c <= 3000) o[k] = v; }
+    return c ? { tags: o } : {};
+  }
+  const groupOf = g => (typeof g === 'string' && g.trim() && g.length <= 40 ? { group: g.trim() } : {});
   function canonicalWallets(value) {
     if (!Array.isArray(value) || value.length > 200) throw Error('wallet-limit');
     let addresses = 0; const ids = new Set();
@@ -37,19 +76,17 @@
       ids.add(w.id);
       if (!['ledger','trezor','metamask','trust','phantom','exchange','other'].includes(w.kind)) throw Error('wallet-invalid');
       return {id:w.id,name:w.name,kind:w.kind,addresses:w.addresses.map(a => {
-        if (++addresses > 500 || !a || typeof a.address !== 'string' || !Array.isArray(a.chains) || !a.chains.length || a.chains.length > 10 || !a.chains.every(c => chains.has(c))) throw Error('wallet-invalid');
-        const expected = a.family==='evm' ? ['ethereum','polygon','bsc','arbitrum','optimism','base','avalanche'] : a.family==='btc' ? ['bitcoin'] : a.family==='tron' ? ['tron'] : a.family==='sol' ? ['solana'] : [];
-        if (!a.chains.every(c => expected.includes(c))) throw Error('wallet-invalid');
-        const valid = a.family === 'evm' ? /^0x[0-9a-fA-F]{40}$/.test(a.address) : a.family === 'tron' ? /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(a.address) : a.family === 'btc' ? /^(?:[13][1-9A-HJ-NP-Za-km-z]{25,34}|bc1[0-9a-zA-Z]{11,87})$/.test(a.address) : a.family === 'sol' ? /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a.address) : false;
-        if (!valid) throw Error('wallet-invalid');
+        const fam = a && Object.prototype.hasOwnProperty.call(FAMILIES, a.family) ? FAMILIES[a.family] : null;
+        if (++addresses > 500 || !fam || typeof a.address !== 'string' || a.address.length > 100 || !Array.isArray(a.chains) || !a.chains.length || a.chains.length > 20) throw Error('wallet-invalid');
+        if (!a.chains.every(c => fam[0].includes(c)) || !fam[1].test(a.address)) throw Error('wallet-invalid');
         return {address:a.address,family:a.family,chains:[...a.chains]};
-      }),createdAt:Number.isFinite(w.createdAt)?w.createdAt:0,...notesOf(w.notes)};
+      }),createdAt:Number.isFinite(w.createdAt)?w.createdAt:0,...groupOf(w.group),...notesOf(w.notes),...tagsOf(w.tags)};
     });
   }
   function canonicalSettings(s) {
     if (!s || typeof s !== 'object' || Array.isArray(s)) return {};
     const o={};
-    for (const [k,v] of Object.entries({theme:['light','dark'],currency:['EUR','USD'],lang:['es','en'],hideSmall:[true,false],hideSpam:[true,false],notice:[true,false]})) if (v.includes(s[k])) o[k]=s[k];
+    for (const [k,v] of Object.entries({theme:['light','dark'],currency:CURRENCIES,lang:['es','en'],hideSmall:[true,false],hideSpam:[true,false],notice:[true,false]})) if (v.includes(s[k])) o[k]=s[k];
     return o;
   }
   function payload(wallets,settings) {
@@ -93,6 +130,12 @@
     if(!bar)return;
     primary.hidden=secondary.hidden=retry.hidden=true;
     if(status==='boot'){ label.textContent=tr('Comprobando sesión…','Checking session…'); detail.textContent=''; return; }
+    if(scope==='cloud-offline'){
+      label.textContent=email || tr('Tu cuenta','Your account');
+      detail.textContent=tr('Sin conexión · última copia guardada, solo lectura','Offline · last saved copy, read-only');
+      retry.hidden=false; retry.textContent=tr('Reintentar','Retry');
+      bar.dataset.status='error'; for(const b of [primary,secondary,retry])b.disabled=busy; return;
+    }
     if(scope==='cloud'){
       label.textContent=email || tr('Tu cuenta','Your account');
       if(status==='loading'){detail.textContent=tr('Recuperando tus wallets…','Loading your wallets…');}
@@ -120,12 +163,13 @@
     const actions=document.createElement('div');actions.className='rtw-account-actions';
     primary=document.createElement('button');secondary=document.createElement('button');retry=document.createElement('button');
     for(const b of [primary,secondary,retry]){b.type='button';actions.append(b);}
-    primary.className='rtw-account-primary';primary.addEventListener('click',()=>scope==='cloud'?logout():login());secondary.addEventListener('click',syncNow);retry.addEventListener('click',()=>{if(conflict){if(confirm(tr('¿Recargar? Los cambios locales no sincronizados se perderán. Descarga primero una copia en Configuración.','Reload? Unsynced changes will be lost. Download a backup in Settings first.')))reloadClean();}else if(status==='load-error'||scope!=='cloud')location.reload();else flush();});
+    primary.className='rtw-account-primary';primary.addEventListener('click',()=>scope==='cloud'?logout():login());secondary.addEventListener('click',syncNow);retry.addEventListener('click',()=>{if(scope==='cloud-offline'){location.reload();return;}if(conflict){if(confirm(tr('¿Recargar? Los cambios locales no sincronizados se perderán. Descarga primero una copia en Configuración.','Reload? Unsynced changes will be lost. Download a backup in Settings first.')))reloadClean();}else if(status==='load-error'||scope!=='cloud')location.reload();else flush();});
     bar.append(msg,actions);document.body.prepend(bar);document.body.classList.add('rtw-account-layout');
     new MutationObserver(paint).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});paint();
   }
   async function loadCloud(user){
     scope='cloud';uid=user.uid;email=user.email||'';ref=fs.doc(db,'portfolios',uid);setStatus('loading');
+    if(navigator.onLine===false&&openOffline(uid))return true;
     try{
       const snap=await fs.getDocFromServer(ref);
       if(locked||auth.currentUser?.uid!==uid)return false;
@@ -133,8 +177,9 @@
       if(!Number.isInteger(data.revision)||data.revision<0||typeof data.wallets!=='string'||typeof data.settings!=='string')throw Error('wallet-invalid');
       baseline=payload(JSON.parse(data.wallets),JSON.parse(data.settings));revision=data.revision;
       mem.clear();mem.set('wallets',baseline.wallets);mem.set('settings',baseline.settings);
+      saveCloudCopy();
       setStatus('ready');return true;
-    }catch(e){setStatus('load-error',errorText(e));return false;}
+    }catch(e){if(isNetErr(e)&&openOffline(uid))return true;scope='cloud';setStatus('load-error',errorText(e));return false;}
   }
   function schedule(){
     if(locked||scope!=='cloud'||!baseline||conflict)return;
@@ -158,7 +203,7 @@
           tx.set(target,{...p,revision:expected+1,updatedAt:fs.serverTimestamp()});
         });
         if(locked)return false;
-        baseline=p;revision=expected+1;pending=!same(desired(),baseline);error='';return true;
+        baseline=p;revision=expected+1;pending=!same(desired(),baseline);error='';saveCloudCopy();return true;
       }catch(e){pending=true;if(e?.message==='revision-conflict'){conflict=true;error='';}else error=errorText(e);return false;}
     })();paint();const ok=await inflight;inflight=null;paint();if(ok&&pending&&!locked) return flush();return ok;
   }
@@ -244,7 +289,7 @@
   async function logout(){
     if(busy||!auth)return;
     busy=true;paint();if(pending||inflight){const ok=await flush();if(!ok&&!confirm(tr('Hay cambios sin guardar en la nube. Cancela y descarga una copia en Configuración si quieres conservarlos. ¿Cerrar sesión de todos modos?','Some changes are not saved to the cloud. Cancel and download a backup in Settings to keep them. Sign out anyway?'))){busy=false;paint();return;}}
-    try{await authAPI.signOut(auth);if(!locked)reloadClean();}catch(e){busy=false;error=errorText(e);paint();}
+    try{const old=uid;await authAPI.signOut(auth);dropUser(old);if(!locked)reloadClean();}catch(e){busy=false;error=errorText(e);paint();}
   }
   async function syncNow(){if(busy||scope!=='cloud')return;busy=true;paint();const ok=await flush();if(ok&&!pending)reloadClean();else{busy=false;paint();}}
   function begin(){
@@ -260,16 +305,21 @@
         a.onAuthStateChanged(auth,user=>{if((user?.uid||null)!==uid&&!locked)reloadClean();});
         if(u)return loadCloud(u);
         scope='guest';guestEnabled=true;setStatus('ready');return true;
-      }catch(e){scope='blocked';setStatus('load-error',errorText(e));return false;}
+      }catch(e){
+        let last=null;try{last=localStorage.getItem(prefix+'lastuid');}catch{}
+        if(isNetErr(e)&&last&&openOffline(last))return true;
+        if(isNetErr(e)){scope='guest';setStatus('ready',tr('Sin conexión: no se puede iniciar sesión ahora.','Offline: you cannot sign in right now.'));return true;}
+        scope='blocked';setStatus('load-error',errorText(e));return false;
+      }
     })();
   }
   window.addEventListener('beforeunload',event=>{if(!locked&&scope==='cloud'&&(pending||inflight)){event.preventDefault();event.returnValue='';}});
   window.RTWAccount={
     start(){return starting ||= begin();},
     get mode(){return scope;},
-    get uid(){return scope==='cloud'?uid:null;},
-    getItem(key){if(locked||scope==='boot'||scope==='blocked')return null;return scope==='cloud'?(mem.get(key)??null):readGuest(key);},
-    setItem(key,value){if(locked||scope==='boot'||scope==='blocked')return;if(scope==='guest'){putGuest(key,value);return;}mem.set(key,value);if(fields.includes(key))schedule();},
-    clear(){if(locked)return;if(scope==='cloud'){const settings=mem.get('settings');mem.clear();if(settings!=null)mem.set('settings',settings);mem.set('wallets','[]');schedule();}else if(scope==='guest'){try{Object.keys(localStorage).filter(k=>k.startsWith(prefix)).forEach(k=>localStorage.removeItem(k));}catch{}}}
+    get uid(){return scope==='cloud'||scope==='cloud-offline'?uid:null;},
+    getItem(key){if(locked||scope==='boot'||scope==='blocked')return null;if(scope==='guest')return readGuest(key);return mem.get(key)??(fields.includes(key)?null:readUser(key));},
+    setItem(key,value){if(locked||scope==='boot'||scope==='blocked')return;if(scope==='guest'){putGuest(key,value);return;}if(scope==='cloud-offline'){if(!fields.includes(key))mem.set(key,value);return;}mem.set(key,value);if(fields.includes(key))schedule();else putUser(key,value);},
+    clear(){if(locked||scope==='cloud-offline')return;if(scope==='cloud'){const settings=mem.get('settings');mem.clear();dropUser(uid);if(settings!=null)mem.set('settings',settings);mem.set('wallets','[]');schedule();}else if(scope==='guest'){try{Object.keys(localStorage).filter(k=>k.startsWith(prefix)).forEach(k=>localStorage.removeItem(k));}catch{}}}
   };
 })();

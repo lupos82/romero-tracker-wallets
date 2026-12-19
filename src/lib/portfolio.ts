@@ -3,13 +3,17 @@ import { CHAINS, type ChainId } from './chains'
 import { conv } from './format'
 import { trustOf } from './trusted'
 import type { Holding, Move } from './providers'
+import type { TagId } from './tags'
 import { assetKey, sourcesOf, srcKey, useApp, type Wallet } from './store'
 
 export interface AssetInfo { key: string; chain: ChainId; contract: string | null; symbol: string; name: string; logo?: string; price: number | null; spam: boolean }
 export interface Part { key: string; chain: ChainId; contract: string | null; amount: number; usd: number | null; walletIds: string[]; holdings: (Holding & { walletId: string; address: string })[] }
 export interface Row { family: string; asset: AssetInfo; amount: number; usd: number | null; parts: Part[] }
-/** Movimiento con su wallet y, si lo tiene, el comentario que le ha puesto el usuario. */
-export type WMove = Move & { walletId: string; note?: string }
+/**
+ * Movimiento con su wallet y, si los tiene, el comentario y la etiqueta del usuario.
+ * tagAuto = la etiqueta la hemos puesto nosotros (la otra dirección también es tuya).
+ */
+export type WMove = Move & { walletId: string; note?: string; tag?: TagId; tagAuto?: boolean }
 
 /** Activo sin precio fiable en DefiLlama = posible spam (solo tokens; la moneda nativa nunca). */
 export function useAssetInfo() {
@@ -81,8 +85,17 @@ export function useMoves(walletId?: string) {
     const out: WMove[] = []
     const seen = new Set<string>()
     const notes = new Map(wallets.map(w => [w.id, w.notes ?? {}]))
+    const tags = new Map(wallets.map(w => [w.id, w.tags ?? {}]))
+    // Direcciones propias (de todas las wallets) para reconocer traspasos entre ellas.
+    const own = new Set(wallets.flatMap(w => w.addresses.map(a => a.address.toLowerCase())))
     for (const s of sourcesOf(wallets.filter(w => !walletId || w.id === walletId))) {
-      for (const m of msrc[s.key]?.moves ?? []) { const id = s.walletId + m.id; if (seen.has(id)) continue; seen.add(id); out.push({ ...m, walletId: s.walletId, note: notes.get(s.walletId)?.[m.id] }) }
+      for (const m of msrc[s.key]?.moves ?? []) {
+        const id = s.walletId + m.id; if (seen.has(id)) continue; seen.add(id)
+        const saved = tags.get(s.walletId)?.[m.id]
+        const other = (m.dir === 'in' ? m.from : m.to) ?? ''
+        const auto = !saved && !!other && own.has(other.toLowerCase())
+        out.push({ ...m, walletId: s.walletId, note: notes.get(s.walletId)?.[m.id], tag: saved && saved !== 'none' ? saved : auto ? 'traspaso' : undefined, tagAuto: auto || undefined })
+      }
     }
     return out.sort((a, b) => b.ts - a.ts)
   }, [wallets, msrc, walletId])
@@ -109,16 +122,35 @@ export function useMoveSourcesInfo(walletId?: string) {
  *  - movimientos de importe 0 o de menos de 1 € / 1 $ (envenenamiento de direcciones y polvo).
  */
 export function useMoveVisible() {
-  const { hideSpam, hideSmall, hist, currency } = useApp()
+  const { hideSpam, hideSmall, hist, histIn } = useApp()
   const info = useAssetInfo()
   return (m: Move, opts?: { spam?: boolean; small?: boolean }) => {
     const hs = opts?.spam ?? hideSpam, hsm = opts?.small ?? hideSmall
     if (hs && info(m).spam) return false
     if (hsm) {
       if (!/[1-9]/.test(m.amount)) return false
-      const h = hist[m.id]; const v = currency === 'EUR' ? h?.eur : h?.usd
+      const h = hist[m.id]; const v = histIn(h, m.ts) ?? h?.usd
       if (v != null && Math.abs(v) < 1) return false
     }
     return true
   }
+}
+
+/** Valor total de cada wallet (en USD) y de cada grupo de wallets. «» = sin grupo. */
+export function useWalletTotals() {
+  const { wallets, snaps, prices } = useApp()
+  const info = useAssetInfo()
+  return useMemo(() => {
+    const byWallet: Record<string, number> = {}
+    const loaded = new Set<string>()
+    for (const s of sourcesOf(wallets)) if (snaps[s.key]?.holdings) loaded.add(s.walletId)
+    for (const s of sourcesOf(wallets)) for (const h of snaps[s.key]?.holdings ?? []) {
+      const a = info(h)
+      if (a.price != null) byWallet[s.walletId] = (byWallet[s.walletId] ?? 0) + Number(h.amount) * a.price
+    }
+    // total = null si ninguna wallet del grupo se ha podido consultar (nunca se muestra como cero).
+    const byGroup = new Map<string, { total: number | null; count: number }>()
+    for (const w of wallets) { const g = w.group ?? ''; const x = byGroup.get(g) ?? { total: null, count: 0 }; if (loaded.has(w.id)) x.total = (x.total ?? 0) + (byWallet[w.id] ?? 0); x.count++; byGroup.set(g, x) }
+    return { byWallet, byGroup }
+  }, [wallets, snaps, prices]) // eslint-disable-line react-hooks/exhaustive-deps
 }

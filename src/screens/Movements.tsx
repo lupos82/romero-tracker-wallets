@@ -1,23 +1,31 @@
-import { Search, Download, ExternalLink, Info, Loader2, RotateCcw, SlidersHorizontal } from 'lucide-react'
+import { Search, Download, ExternalLink, Info, Loader2, RotateCcw, SlidersHorizontal, Tag } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { ALL_CHAINS, CHAINS, type ChainId } from '../lib/chains'
 import { dayLong, dt, fiat, money, ymd } from '../lib/format'
+import { TAG_INFO, TAGS } from '../lib/tags'
 import { useAssetInfo, useMoves, useMoveSourcesInfo, useMoveVisible, type WMove } from '../lib/portfolio'
 import { useApp } from '../lib/store'
-import { Addr, ChainPill, CoinLogo, DirBadge, ExplorerLink, fmtAmount, PageTitle } from '../components/brand'
+import { Addr, ChainPill, CoinLogo, DirBadge, ExplorerLink, fmtAmount, PageTitle, TagBadge } from '../components/brand'
 import { Button, Card, cn, Input, Segmented, Select, Sheet } from '../components/ui'
 import { MoveRow } from './Home'
 
-export interface MoveFilter { wallet: string; chain: 'all' | ChainId; coin: string; dir: 'all' | 'in' | 'out'; from: string; to: string; q?: string }
-export const EMPTY_FILTER: MoveFilter = { wallet: 'all', chain: 'all', coin: 'all', dir: 'all', from: '', to: '', q: '' }
-export function applyFilter(list: WMove[], f: MoveFilter, visible: (m: WMove) => boolean) {
-  return list.filter(m => visible(m) && (f.wallet === 'all' || m.walletId === f.wallet) && (f.chain === 'all' || m.chain === f.chain) && (f.coin === 'all' || m.symbol.toUpperCase() === f.coin) && (f.dir === 'all' || m.dir === f.dir) && (!f.from || ymd(m.ts) >= f.from) && (!f.to || ymd(m.ts) <= f.to) && matchesText(m, f.q))
+/** group: «all», nombre del grupo o «-» (sin grupo). tag: «all», «none» (sin etiqueta), «noself» (todo menos traspasos propios) o una etiqueta. */
+export interface MoveFilter { wallet: string; group: string; chain: 'all' | ChainId; coin: string; dir: 'all' | 'in' | 'out'; tag: string; from: string; to: string; q?: string }
+export const EMPTY_FILTER: MoveFilter = { wallet: 'all', group: 'all', chain: 'all', coin: 'all', dir: 'all', tag: 'all', from: '', to: '', q: '' }
+const tagOk = (m: WMove, t: string) => t === 'all' || (t === 'none' ? !m.tag : t === 'noself' ? m.tag !== 'traspaso' : m.tag === t)
+export function applyFilter(list: WMove[], f: MoveFilter, visible: (m: WMove) => boolean, groupOf: (walletId: string) => string = () => '') {
+  return list.filter(m => visible(m) && (f.wallet === 'all' || m.walletId === f.wallet) && (f.group === 'all' || (groupOf(m.walletId) || '-') === f.group) && tagOk(m, f.tag) && (f.chain === 'all' || m.chain === f.chain) && (f.coin === 'all' || m.symbol.toUpperCase() === f.coin) && (f.dir === 'all' || m.dir === f.dir) && (!f.from || ymd(m.ts) >= f.from) && (!f.to || ymd(m.ts) <= f.to) && matchesText(m, f.q))
 }
 /** Búsqueda libre: comentario, hash o direcciones. */
 function matchesText(m: WMove, q?: string) {
   const t = (q ?? '').trim().toLowerCase()
   if (!t) return true
-  return [m.note, m.hash, m.from, m.to, m.symbol].some(x => (x ?? '').toLowerCase().includes(t))
+  return [m.note, m.hash, m.from, m.to, m.symbol, m.tag ? TAG_INFO[m.tag].es + ' ' + TAG_INFO[m.tag].en : ''].some(x => (x ?? '').toLowerCase().includes(t))
+}
+
+export function TagSelect({ value, onChange, className = 'mt-1' }: { value: string; onChange: (v: string) => void; className?: string }) {
+  const { L } = useApp()
+  return <Select className={className} value={value} onChange={e => onChange(e.target.value)}><option value="all">{L('Todas', 'All')}</option><option value="noself">{L('Todas menos traspasos entre mis wallets', 'All except transfers between my wallets')}</option>{TAGS.map(t => <option key={t} value={t}>{L(TAG_INFO[t].es, TAG_INFO[t].en)}</option>)}<option value="none">{L('Sin etiqueta', 'Untagged')}</option></Select>
 }
 
 function dayLabel(ts: number, L: (a: string, b: string) => string) {
@@ -27,8 +35,26 @@ function dayLabel(ts: number, L: (a: string, b: string) => string) {
   return dayLong(ts)
 }
 
+/** Selector de etiqueta del movimiento. */
+function TagPicker({ m }: { m: WMove }) {
+  const { setTag, readonly, L } = useApp()
+  if (readonly) return m.tag ? <div className="mt-4"><TagBadge tag={m.tag} auto={m.tagAuto} /></div> : null
+  return (
+    <div className="mt-4">
+      <div className="flex items-center gap-1.5 text-[13px] font-medium"><Tag className="h-3.5 w-3.5" />{L('Etiqueta', 'Tag')}</div>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {TAGS.map(t => {
+          const on = m.tag === t
+          return <button key={t} aria-pressed={on} onClick={() => setTag(m.walletId, m.id, on ? (m.tagAuto ? 'none' : null) : t)} className={cn('rounded-full border px-3 py-1 text-[12.5px]', on ? 'font-medium' : 'border-line text-muted hover:text-fg')} style={on ? { borderColor: TAG_INFO[t].color, background: TAG_INFO[t].color + '1f', color: TAG_INFO[t].color } : undefined}>{L(TAG_INFO[t].es, TAG_INFO[t].en)}</button>
+        })}
+      </div>
+      {m.tagAuto && <p className="mt-1.5 text-[12px] text-muted">{L('La hemos puesto automáticamente porque la otra dirección también es tuya. Púlsala para quitarla.', 'Set automatically because the other address is also yours. Tap it to remove it.')}</p>}
+    </div>
+  )
+}
+
 function NoteEditor({ m }: { m: WMove }) {
-  const { setNote, shared, toast, L } = useApp()
+  const { setNote, readonly: shared, toast, L } = useApp()
   const [v, setV] = useState(m.note ?? '')
   useEffect(() => setV(m.note ?? ''), [m.walletId, m.id, m.note])
   if (shared) return m.note ? <div className="mt-4 rounded-xl bg-raised/60 p-3 text-[14px]">{m.note}</div> : null
@@ -49,12 +75,12 @@ function NoteEditor({ m }: { m: WMove }) {
 }
 
 export function MoveDetail({ m, onClose }: { m: WMove | null; onClose: () => void }) {
-  const { currency, wallets, hist, L } = useApp()
+  const { currency, wallets, hist, histIn, L } = useApp()
   const info = useAssetInfo()
   if (!m) return null
   const a = info(m)
   const h = hist[m.id]
-  const cur = currency === 'EUR' ? h?.eur : h?.usd
+  const cur = histIn(h, m.ts)
   const R = ({ k, v }: { k: string; v: React.ReactNode }) => <div className="flex items-start justify-between gap-4 border-b border-line py-3 text-[14px] last:border-0"><span className="text-muted">{k}</span><span className="text-right">{v}</span></div>
   return (
     <Sheet open onClose={onClose} title={m.dir === 'in' ? L('Has recibido', 'You received') : L('Has enviado', 'You sent')} subtitle={dt(m.ts) + L(' (hora de Madrid)', ' (Madrid time)')}
@@ -66,13 +92,14 @@ export function MoveDetail({ m, onClose }: { m: WMove | null; onClose: () => voi
           <div className="mt-1 text-[14px] text-muted">{cur != null ? <>{fiat(cur, currency, { dp: 2 })} {L('en el momento del movimiento', 'at the time of the transaction')}</> : a.spam ? L('Token sin valor conocido', 'Token with no known value') : L('Valor histórico no disponible', 'Historical value unavailable')}</div>
           {cur == null && a.price != null && <div className="mt-1 rounded-full bg-pending/15 px-3 py-1 text-[12px] text-pending">{L('Con el precio de hoy serían', 'At today’s price it would be')} {money(Number(m.amount) * a.price, currency, { dp: 2 })} {L('(no es el valor histórico)', '(not the historical value)')}</div>}
         </div>
+        <TagPicker m={m} />
         <NoteEditor m={m} />
         <div className="mt-4">
           <R k={L('Estado', 'Status')} v={m.status === 'pending' ? <span className="font-medium text-pending">{L('Pendiente de confirmar', 'Pending confirmation')}</span> : m.status === 'failed' ? <span className="font-medium text-out">{L('Fallida', 'Failed')}</span> : <span className="font-medium text-in">{L('Completado', 'Completed')}</span>} />
           <R k="Wallet" v={wallets.find(w => w.id === m.walletId)?.name} />
           <R k={L('Red', 'Network')} v={<ChainPill chain={m.chain} />} />
           <R k={L('Cantidad exacta', 'Exact amount')} v={<span className="break-all font-mono text-[13px]">{m.amount} {m.symbol}</span>} />
-          <R k={L('Valor', 'Value')} v={h?.usd != null ? <span className="tnum">{fiat(h.eur, 'EUR', { dp: 2 })} · {fiat(h.usd, 'USD', { dp: 2 })}</span> : '—'} />
+          <R k={L('Valor', 'Value')} v={h?.usd != null ? <span className="tnum">{currency !== 'EUR' && currency !== 'USD' && cur != null && <>{fiat(cur, currency, { dp: 2 })} · </>}{fiat(h.eur, 'EUR', { dp: 2 })} · {fiat(h.usd, 'USD', { dp: 2 })}</span> : '—'} />
           <R k={L('Desde', 'From')} v={<Addr value={m.from} n={[8, 6]} />} />
           <R k={L('Hacia', 'To')} v={<Addr value={m.to} n={[8, 6]} />} />
           <R k={L('Identificador (hash)', 'Transaction ID (hash)')} v={<Addr value={m.hash} chain={m.chain} tx n={[8, 6]} />} />
@@ -94,14 +121,16 @@ export default function Movements() {
   const up = (p: Partial<MoveFilter>) => setF(x => ({ ...x, ...p }))
   const visible = useMoveVisible()
   const isSpam = (m: WMove) => info(m).spam
-  const list = useMemo(() => applyFilter(all, f, m => visible(m)), [all, f, hideSpam, hideSmall, hist]) // eslint-disable-line react-hooks/exhaustive-deps
+  const groupOf = (id: string) => wallets.find(w => w.id === id)?.group ?? ''
+  const groupNames = [...new Set(wallets.map(w => w.group).filter((g): g is string => !!g))].sort()
+  const list = useMemo(() => applyFilter(all, f, m => visible(m), groupOf), [all, f, hideSpam, hideSmall, hist, wallets]) // eslint-disable-line react-hooks/exhaustive-deps
   const groups = useMemo(() => { const g: [string, WMove[]][] = []; list.forEach(m => { const l = dayLabel(m.ts, L); const last = g[g.length - 1]; if (last && last[0] === l) last[1].push(m); else g.push([l, [m]]) }); return g }, [list, L])
   const active = (Object.keys(f) as (keyof MoveFilter)[]).filter(k => f[k] !== EMPTY_FILTER[k]).length
   const coins = [...new Set(all.filter(m => visible(m)).map(m => m.symbol.toUpperCase()))].sort()
   const sel = route.params.get('m')
   const selMove = sel ? all.find(x => x.walletId + '~' + x.id === sel) ?? null : null
   const spamN = all.filter(m => !visible(m)).length
-  const exportQs = new URLSearchParams({ from: 'moves', ...Object.fromEntries(Object.entries({ wallet: f.wallet, chain: f.chain, coin: f.coin, dir: f.dir, d1: f.from, d2: f.to }).filter(([, v]) => v && v !== 'all')) }).toString()
+  const exportQs = new URLSearchParams({ from: 'moves', ...Object.fromEntries(Object.entries({ wallet: f.wallet, group: f.group, chain: f.chain, coin: f.coin, dir: f.dir, tag: f.tag, d1: f.from, d2: f.to }).filter(([, v]) => v && v !== 'all')) }).toString()
 
   return (
     <div className="animate-fade-in">
@@ -113,10 +142,12 @@ export default function Movements() {
         {active > 0 && <Button variant="ghost" size="md" onClick={() => setF(EMPTY_FILTER)}><RotateCcw className="h-4 w-4" />{L('Quitar filtros', 'Clear filters')}</Button>}
       </div>
       {showF && (
-        <Card className="mb-4 grid grid-cols-1 gap-3 rounded-2xl p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <Card className="mb-4 grid grid-cols-1 gap-3 rounded-2xl p-4 sm:grid-cols-2 lg:grid-cols-4">
           <label className="text-[13px] text-muted">Wallet<Select className="mt-1" value={f.wallet} onChange={e => up({ wallet: e.target.value })}><option value="all">{L('Todas', 'All')}</option>{wallets.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</Select></label>
+          {groupNames.length > 0 && <label className="text-[13px] text-muted">{L('Grupo', 'Group')}<Select className="mt-1" value={f.group} onChange={e => up({ group: e.target.value })}><option value="all">{L('Todos', 'All')}</option>{groupNames.map(g => <option key={g} value={g}>{g}</option>)}<option value="-">{L('Sin grupo', 'No group')}</option></Select></label>}
           <label className="text-[13px] text-muted">{L('Red', 'Network')}<Select className="mt-1" value={f.chain} onChange={e => up({ chain: e.target.value as ChainId })}><option value="all">{L('Todas', 'All')}</option>{ALL_CHAINS.map(c => <option key={c} value={c}>{CHAINS[c].name}</option>)}</Select></label>
           <label className="text-[13px] text-muted">{L('Criptomoneda', 'Asset')}<Select className="mt-1" value={f.coin} onChange={e => up({ coin: e.target.value })}><option value="all">{L('Todas', 'All')}</option>{coins.map(c => <option key={c} value={c}>{c}</option>)}</Select></label>
+          <label className="text-[13px] text-muted">{L('Etiqueta', 'Tag')}<TagSelect value={f.tag} onChange={v => up({ tag: v })} /></label>
           <label className="text-[13px] text-muted">{L('Desde', 'From')}<Input type="date" className="mt-1" value={f.from} onChange={e => up({ from: e.target.value })} /></label>
           <label className="text-[13px] text-muted">{L('Hasta', 'To')}<Input type="date" className="mt-1" value={f.to} onChange={e => up({ to: e.target.value })} /></label>
         </Card>

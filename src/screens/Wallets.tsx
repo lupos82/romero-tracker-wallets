@@ -1,8 +1,8 @@
-import { CheckCircle2, ChevronDown, ClipboardPaste, HelpCircle, Loader2, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2, TriangleAlert, XCircle } from 'lucide-react'
+import { CheckCircle2, ChevronDown, ClipboardPaste, FolderOpen, HelpCircle, Loader2, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2, TriangleAlert, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { CHAINS, chainsForFamily, detectAddress, EVM_CHAINS, normalizeAddress, type ChainId, type Family } from '../lib/chains'
 import { ago, short } from '../lib/format'
-import { useAssetInfo, usePortfolio, useWalletStatus } from '../lib/portfolio'
+import { useAssetInfo, usePortfolio, useWalletStatus, useWalletTotals } from '../lib/portfolio'
 import { KIND_LABEL, srcKey, useApp, type WalletKind } from '../lib/store'
 import { ChainDot, CoinLogo, Money, OtherMoney, PageTitle, WalletAvatar } from '../components/brand'
 import { Button, Card, Checkbox, cn, CopyButton, Input, Modal, Popover } from '../components/ui'
@@ -29,6 +29,7 @@ export function AddWalletModal({ open, onClose, toWallet }: { open: boolean; onC
   const info = useAssetInfo()
   const target = toWallet ? wallets.find(w => w.id === toWallet) : undefined
   const [name, setName] = useState('')
+  const [group, setGroupV] = useState('')
   const [kind, setKind] = useState<WalletKind>('other')
   const [addr, setAddr] = useState('')
   const [mode, setMode] = useState<'auto' | 'pick'>('auto')
@@ -40,13 +41,13 @@ export function AddWalletModal({ open, onClose, toWallet }: { open: boolean; onC
   const fam = detectAddress(a)
   const dup = wallets.some(w => w.addresses.some(x => x.address.toLowerCase() === a.toLowerCase()))
   const nets: ChainId[] = fam === 'evm' ? (mode === 'auto' ? EVM_CHAINS : EVM_CHAINS.filter(c => picked.has(c))) : fam ? chainsForFamily(fam) : []
-  useEffect(() => { if (!open) return; setStep('form'); setHelp(null); setAddr(''); setSavedId(null); setMode('auto'); if (!toWallet) { setName(''); setKind('other') } }, [open, toWallet])
+  useEffect(() => { if (!open) return; setStep('form'); setHelp(null); setAddr(''); setSavedId(null); setMode('auto'); if (!toWallet) { setName(''); setKind('other'); setGroupV('') } }, [open, toWallet])
 
   const save = async () => {
     if (!fam) return
     setStep('sync')
     const wa = { address: fam === 'evm' ? a : a, family: fam, chains: nets }
-    if (target) { await addAddress(target.id, wa); setSavedId(target.id) } else setSavedId(await addWallet(name || KIND_LABEL[kind], kind, wa))
+    if (target) { await addAddress(target.id, wa); setSavedId(target.id) } else setSavedId(await addWallet(name || KIND_LABEL[kind], kind, wa, group))
     setStep('done')
   }
   const found = nets.map(c => ({ c, s: snaps[srcKey(c, a)] }))
@@ -68,6 +69,7 @@ export function AddWalletModal({ open, onClose, toWallet }: { open: boolean; onC
             <div className="mt-2 flex flex-wrap gap-2">{(['ledger', 'trezor', 'metamask', 'trust', 'phantom', 'other'] as WalletKind[]).map(k => (
               <button key={k} onClick={() => { setKind(k); if (!name || Object.values(KIND_LABEL).some(l => name === `Mi ${l}` || name === `My ${l}`)) setName(k === 'other' ? '' : `${lang === 'es' ? 'Mi' : 'My'} ${KIND_LABEL[k]}`) }} className={cn('inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[13px]', kind === k ? 'border-primary bg-primary/10 font-medium text-primary' : 'border-line text-muted hover:text-fg')}><WalletAvatar kind={k} size={18} />{k === 'other' ? L('Otra', 'Other') : KIND_LABEL[k]}</button>
             ))}</div>
+            <div className="mt-3"><GroupField value={group} onChange={setGroupV} /></div>
           </div>}
           <div>
             <div className="mb-2 text-[14px] font-medium">{target ? L('Pega la dirección pública', 'Paste the public address') : L('2. Pega la dirección pública', '2. Paste the public address')}</div>
@@ -127,7 +129,8 @@ export function AddWalletModal({ open, onClose, toWallet }: { open: boolean; onC
 }
 
 function WalletRow({ id, onDelete, onRename, onShare }: { id: string; onDelete: () => void; onRename: () => void; onShare: () => void }) {
-  const { go, wallets, refreshWallet, setParam, toast, L, shared } = useApp()
+  const { go, wallets, refreshWallet, setParam, toast, L, readonly: shared } = useApp()
+  const [grp, setGrp] = useState(false)
   const w = wallets.find(x => x.id === id)!
   const s = useWalletStatus()(w)
   const { total } = usePortfolio(id)
@@ -150,12 +153,14 @@ function WalletRow({ id, onDelete, onRename, onShare }: { id: string; onDelete: 
             <button onClick={() => { close(); refreshWallet(w.id).then(() => toast({ title: L(`${w.name} actualizada`, `${w.name} refreshed`), kind: 'ok' })) }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-raised"><RefreshCw className="h-4 w-4" />{L('Actualizar', 'Refresh')}</button>
             {!shared && <button onClick={() => { close(); onShare() }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-raised"><Share2 className="h-4 w-4" />{L('Compartir (solo lectura)', 'Share (read-only)')}</button>}
             {!shared && <><button onClick={() => { close(); onRename() }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-raised"><Pencil className="h-4 w-4" />{L('Cambiar nombre', 'Rename')}</button>
+            <button onClick={() => { close(); setGrp(true) }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-raised"><FolderOpen className="h-4 w-4" />{w.group ? L('Cambiar de grupo', 'Change group') : L('Poner en un grupo', 'Add to a group')}</button>
             <button onClick={() => { close(); setParam('to', w.id); setParam('modal', 'add') }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 hover:bg-raised"><Plus className="h-4 w-4" />{L('Añadir dirección', 'Add address')}</button>
             <button onClick={() => { close(); onDelete() }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-out hover:bg-out/10"><Trash2 className="h-4 w-4" />{L('Eliminar', 'Delete')}</button></>}
           </div>}
         </Popover>
       </div>
       <div className="flex items-center justify-between border-t border-line px-4 py-2.5 sm:hidden"><span className="text-[13px] text-muted">{L('Valor', 'Value')}</span><span className="text-[17px] font-semibold">{value == null ? '—' : <Money usd={value} />}</span></div>
+      <GroupModal id={grp ? w.id : null} onClose={() => setGrp(false)} />
     </Card>
   )
 }
@@ -181,16 +186,63 @@ export function DeleteModal({ id, onClose }: { id: string | null; onClose: () =>
   )
 }
 
+/** Campo de grupo: texto libre con los grupos que ya existen como atajos. */
+export function GroupField({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+  const { wallets, L } = useApp()
+  const names = [...new Set(wallets.map(w => w.group).filter((g): g is string => !!g))].sort()
+  const sugg = [...new Set([...names, L('Personal', 'Personal'), L('Empresa', 'Business'), L('Ahorro', 'Savings')])].slice(0, 8)
+  return (
+    <div>
+      <div className="mb-1.5 text-[13px] font-medium">{L('Grupo (opcional)', 'Group (optional)')}</div>
+      <Input value={value} maxLength={40} autoFocus={autoFocus} onChange={e => onChange(e.target.value)} placeholder={L('Por ejemplo: Personal, Empresa, Ahorro', 'For example: Personal, Business, Savings')} />
+      <div className="mt-2 flex flex-wrap gap-1.5">{sugg.map(g => <button key={g} type="button" onClick={() => onChange(value === g ? '' : g)} className={cn('rounded-full border px-3 py-1 text-[12.5px]', value === g ? 'border-primary bg-primary/10 font-medium text-primary' : 'border-line text-muted hover:text-fg')}>{g}</button>)}</div>
+    </div>
+  )
+}
+
+export function GroupModal({ id, onClose }: { id: string | null; onClose: () => void }) {
+  const { wallets, setGroup, toast, L } = useApp()
+  const w = wallets.find(x => x.id === id)
+  const [v, setV] = useState('')
+  useEffect(() => setV(w?.group ?? ''), [id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const save = (g: string) => { setGroup(id!, g); onClose(); toast({ title: g.trim() ? L(`${w!.name} está ahora en «${g.trim()}»`, `${w!.name} is now in "${g.trim()}"`) : L(`${w!.name} ya no está en ningún grupo`, `${w!.name} is no longer in a group`), kind: 'ok' }) }
+  return (
+    <Modal open={!!w} onClose={onClose} title={L('Grupo de la wallet', 'Wallet group')} subtitle={w?.name}
+      footer={<>{w?.group && <Button variant="ghost" size="lg" className="mr-auto text-out" onClick={() => save('')}>{L('Quitar del grupo', 'Remove from group')}</Button>}<Button variant="ghost" size="lg" onClick={onClose}>{L('Cancelar', 'Cancel')}</Button><Button variant="primary" size="lg" onClick={() => save(v)}>{L('Guardar', 'Save')}</Button></>}>
+      <GroupField value={v} onChange={setV} autoFocus />
+      <p className="mt-3 text-[12.5px] text-muted">{L('Los grupos sirven para ver el total por separado (por ejemplo, lo personal y lo de la empresa) y para filtrar movimientos y exportaciones.', 'Groups let you see separate totals (e.g. personal and business) and filter activity and exports.')}</p>
+    </Modal>
+  )
+}
+
 export default function Wallets() {
-  const { route, setParam, wallets, L, shared } = useApp()
+  const { route, setParam, wallets, L, readonly: shared } = useApp()
   const [share, setShare] = useState<string[] | null>(null)
   const [del, setDel] = useState<string | null>(null)
   const [ren, setRen] = useState<string | null>(null)
+  const { byGroup } = useWalletTotals()
+  const groupNames = [...new Set(wallets.map(w => w.group).filter((g): g is string => !!g))].sort()
+  const g = route.params.get('g') ?? 'all'
+  const sections: [string, typeof wallets][] = !groupNames.length ? [['', wallets]]
+    : g !== 'all' ? [[g, wallets.filter(w => (w.group || '-') === g)]]
+    : [...groupNames.map(n => [n, wallets.filter(w => w.group === n)] as [string, typeof wallets]), ['-', wallets.filter(w => !w.group)] as [string, typeof wallets]].filter(([, l]) => l.length)
+  const row = (w: (typeof wallets)[number]) => <WalletRow key={w.id} id={w.id} onDelete={() => setDel(w.id)} onRename={() => setRen(w.id)} onShare={() => setShare([w.id])} />
   return (
     <div className="animate-fade-in">
-      <PageTitle title={L('Mis wallets', 'My wallets')} subtitle={L('Guardadas solo en este dispositivo. Puedes llevarlas a otro con una copia de seguridad (Configuración).', 'Saved only on this device. Move them to another one with a backup (Settings).')} right={shared ? undefined : <><Button variant="outline" size="lg" disabled={!wallets.length} onClick={() => setShare(wallets.map(w => w.id))}><Share2 className="h-4 w-4" />{L('Compartir', 'Share')}</Button><Button variant="primary" size="lg" onClick={() => setParam('modal', 'add')}><Plus className="h-5 w-5" />{L('Añadir wallet', 'Add wallet')}</Button></>} />
+      <PageTitle title={L('Mis wallets', 'My wallets')} subtitle={window.RTWAccount?.uid ? L('Sincronizadas con tu cuenta: las verás en todos tus dispositivos.', 'Synced with your account: you will see them on all your devices.') : L('Guardadas solo en este dispositivo. Puedes llevarlas a otro con una copia de seguridad (Configuración).', 'Saved only on this device. Move them to another one with a backup (Settings).')} right={shared ? undefined : <><Button variant="outline" size="lg" disabled={!wallets.length} onClick={() => setShare(wallets.map(w => w.id))}><Share2 className="h-4 w-4" />{L('Compartir', 'Share')}</Button><Button variant="primary" size="lg" onClick={() => setParam('modal', 'add')}><Plus className="h-5 w-5" />{L('Añadir wallet', 'Add wallet')}</Button></>} />
+      {groupNames.length > 0 && (
+        <div className="-mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0" role="tablist" aria-label={L('Grupos', 'Groups')}>
+          {[['all', L('Todas', 'All')], ...groupNames.map(n => [n, n]), ['-', L('Sin grupo', 'No group')]].map(([id, label]) => <button key={id} role="tab" aria-selected={g === id} onClick={() => setParam('g', id === 'all' ? null : id)} className={cn('shrink-0 rounded-full border px-3.5 py-1.5 text-[13.5px]', g === id ? 'border-primary bg-primary text-primary-fg font-medium' : 'border-line bg-surface text-muted hover:text-fg')}>{label}</button>)}
+        </div>
+      )}
       <div className="space-y-3">
-        {wallets.map(w => <WalletRow key={w.id} id={w.id} onDelete={() => setDel(w.id)} onRename={() => setRen(w.id)} onShare={() => setShare([w.id])} />)}
+        {sections.map(([name, list]) => groupNames.length ? (
+          <section key={name || 'x'} className="space-y-3">
+            <div className="flex items-baseline justify-between gap-3 px-1 pt-1"><h2 className="flex items-center gap-2 text-[15px] font-semibold"><FolderOpen className="h-4 w-4 text-primary" />{name === '-' ? L('Sin grupo', 'No group') : name}<span className="text-[12.5px] font-normal text-muted">· {list.length}</span></h2><span className="text-[15px] font-semibold">{list.length ? (byGroup.get(name === '-' ? '' : name)?.total == null ? <span className="text-faint">—</span> : <Money usd={byGroup.get(name === '-' ? '' : name)!.total} />) : null}</span></div>
+            {list.map(row)}
+            {!list.length && <Card className="rounded-2xl py-8 text-center text-[14px] text-muted">{L('No hay wallets en este grupo.', 'No wallets in this group.')}</Card>}
+          </section>
+        ) : <div key="all" className="space-y-3">{list.map(row)}</div>)}
         {!shared && <button onClick={() => setParam('modal', 'add')} className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line py-6 text-[15px] font-medium text-muted hover:border-primary/40 hover:text-primary"><Plus className="h-5 w-5" />{wallets.length ? L('Añadir otra wallet', 'Add another wallet') : L('Añadir mi primera wallet', 'Add my first wallet')}</button>}
       </div>
       <AddWalletModal open={!shared && route.params.get('modal') === 'add'} toWallet={route.params.get('to')} onClose={() => { setParam('modal', null); setParam('to', null) }} />

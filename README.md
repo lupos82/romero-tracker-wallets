@@ -11,9 +11,11 @@ Redes: Ethereum, Polygon, BNB Chain, Arbitrum, Optimism, Base, Avalanche, Hyperl
 
 ## Funciones
 
-- Saldos por wallet y totales en EUR/USD a precio de mercado; distribución por activo.
-- Movimientos con filtros (fecha, red, activo, wallet, tipo) y **comentarios** por movimiento (p. ej. «Pago de factura 2026-118»), con búsqueda.
-- Exportación a Excel y CSV (incluye los comentarios).
+- Saldos por wallet y totales a precio de mercado en **15 monedas** (euro, dólar, libra, franco suizo, yen, peso mexicano, real…; tipos del BCE vía Frankfurter); distribución por activo.
+- **Grupos de wallets** («Personal», «Empresa»…) con total por grupo y filtro en movimientos y exportaciones.
+- Movimientos con filtros (fecha, red, activo, wallet, grupo, tipo, etiqueta), **comentarios** (p. ej. «Pago de factura 2026-118») y **etiquetas** (Pago, Cobro, Compra, Venta, Traspaso, Comisión, Otro). Los traspasos entre wallets propias se etiquetan solos.
+- Exportación a Excel y CSV (incluye comentarios, etiquetas y grupo; columna extra si la moneda principal no es EUR/USD).
+- **Funciona sin conexión**: un *service worker* (`public/sw.js`) guarda la app; se ven los últimos datos guardados. Con cuenta, se abre la última copia en modo lectura.
 - **Evolución del patrimonio**: un punto por día en que se abre la app (se guarda solo en ese dispositivo).
 - **Tutorial** con 10 temas en subpestañas para aprender a usar todas las funciones.
 - **Enlace de solo lectura** para enseñar saldos a otra persona sin darle acceso a tu cuenta (los comentarios no se incluyen).
@@ -84,4 +86,4 @@ Estructura: `src/` (app React + TypeScript + Tailwind), `public/` (cuenta opcion
 ## Seguridad y privacidad
 
 - `public/firebase-config.js` contiene la configuración **pública** del SDK web de Firebase. No es un secreto: la seguridad depende de las reglas de Firestore (cada usuario solo puede leer y escribir su propio documento) y de Firebase Authentication.
-- Con cuenta, se sincronizan solo los nombres y direcciones públicas de las wallets, las preferencias y los comentarios de los movimientos.
+- Con cuenta, se sincronizan solo los nombres y direcciones públicas de las wallets, su grupo, las preferencias y los comentarios y etiquetas de los movimientos. En el propio dispositivo se guarda una copia (saldos ya consultados y la última copia de la nube) para usar la app sin conexión; se borra al cerrar sesión.
