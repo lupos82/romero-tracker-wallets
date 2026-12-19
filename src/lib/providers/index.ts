@@ -14,9 +14,9 @@ export const SOURCES: Record<ChainId, ChainSource> = {
 
 /** Servicios a los que se envían las direcciones públicas (se muestran al usuario en Configuración). */
 export const PROVIDERS = [
-  { name: 'Blockscout', what: 'Polygon, Arbitrum, Optimism' },
+  { name: 'Blockscout', what: 'Polygon, Arbitrum, Optimism, Base' },
   { name: 'Routescan', what: 'Ethereum, Avalanche' },
-  { name: 'PublicNode', what: 'BNB Chain, Base, Solana (movimientos)' },
+  { name: 'PublicNode', what: 'BNB Chain, Solana (movimientos), Base (solo si Blockscout no responde)' },
   { name: 'mempool.space / blockstream.info', what: 'Bitcoin' },
   { name: 'TronGrid', what: 'Tron' },
   { name: 'PublicNode (Tron)', what: 'Tron, solo si TronGrid no responde' },
