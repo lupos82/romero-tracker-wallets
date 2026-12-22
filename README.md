@@ -87,4 +87,5 @@ Estructura: `src/` (app React + TypeScript + Tailwind), `public/` (cuenta opcion
 ## Seguridad y privacidad
 
 - `public/firebase-config.js` contiene la configuración **pública** del SDK web de Firebase. No es un secreto: la seguridad depende de las reglas de Firestore (cada usuario solo puede leer y escribir su propio documento) y de Firebase Authentication.
+- **Varias cuentas en el mismo dispositivo** (hasta 5): botón «Cambiar cuenta» en la barra superior. Cada cuenta usa su propia instancia de Firebase en el navegador (sesiones separadas); cambiar de cuenta recarga la app con las wallets de la elegida. «Cerrar sesión» solo cierra la cuenta activa.
 - Con cuenta, se sincronizan solo los nombres y direcciones públicas de las wallets, su grupo, las preferencias y los comentarios y etiquetas de los movimientos. En el propio dispositivo se guarda una copia (saldos ya consultados y la última copia de la nube) para usar la app sin conexión; se borra al cerrar sesión.

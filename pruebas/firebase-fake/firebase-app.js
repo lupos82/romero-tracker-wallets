@@ -1,1 +1,1 @@
-export function initializeApp(){return {}}
+export function initializeApp(config, name) { return { name: name || '[DEFAULT]' } }

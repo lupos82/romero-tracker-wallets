@@ -11,7 +11,7 @@
   let scope = 'boot', auth, authAPI, db, fs, uid = null, email = '', ref;
   let baseline = null, revision = 0, timer, inflight = null, pending = false;
   let conflict = false, locked = false, starting, status = 'boot', error = '', busy = false;
-  let bar, label, detail, primary, secondary, retry;
+  let bar, label, detail, primary, secondary, retry, switcher, menu;
   let guestEnabled = false;
   const lang = () => document.documentElement.lang === 'en' ? 'en' : 'es';
   const tr = (es, en) => lang() === 'en' ? en : es;
@@ -22,8 +22,21 @@
   const userKey = key => prefix + 'u:' + uid + ':' + key;
   const readUser = key => { try { return uid ? localStorage.getItem(userKey(key)) : null; } catch { return null; } };
   const putUser = (key, val) => { try { if (uid) localStorage.setItem(userKey(key), val); } catch {} };
-  const dropUser = id => { try { Object.keys(localStorage).filter(k => k.startsWith(prefix + 'u:' + id + ':')).forEach(k => localStorage.removeItem(k)); if (localStorage.getItem(prefix + 'lastuid') === id) localStorage.removeItem(prefix + 'lastuid'); } catch {} };
-  const saveCloudCopy = () => { if (!baseline) return; putUser('cloud', JSON.stringify({ ...baseline, revision, email })); try { localStorage.setItem(prefix + 'lastuid', uid); } catch {} };
+  const dropUser = id => { try { Object.keys(localStorage).filter(k => k.startsWith(prefix + 'u:' + id + ':') || (k.startsWith(prefix + 'lastuid') && localStorage.getItem(k) === id)).forEach(k => localStorage.removeItem(k)); } catch {} };
+  const saveCloudCopy = () => { if (!baseline) return; putUser('cloud', JSON.stringify({ ...baseline, revision, email })); try { localStorage.setItem(prefix + 'lastuid:' + slotId, uid); } catch {} };
+  /* Varias cuentas en el mismo dispositivo: cada cuenta usa su propia instancia de Firebase
+   * (su propia sesión guardada). «rtw:slots» = cuentas abiertas; «rtw:slot» = la que se ve ahora
+   * («guest» = modo invitado). Cambiar de cuenta = elegir otra instancia y recargar. */
+  const BASE_SLOT = 'romero-tracker-wallets', MAX_SLOTS = 5;
+  let slotId = BASE_SLOT, appApi = null; const apps = {};
+  const readSlots = () => { try { const v = JSON.parse(localStorage.getItem(prefix + 'slots') || '[]'); return Array.isArray(v) ? v.filter(x => x && typeof x.id === 'string' && x.id.startsWith(BASE_SLOT) && typeof x.uid === 'string') : []; } catch { return []; } };
+  const writeSlots = l => { try { localStorage.setItem(prefix + 'slots', JSON.stringify(l.slice(0, MAX_SLOTS))); } catch {} };
+  const upsertSlot = (id, u) => { const l = readSlots().filter(x => x.id !== id); l.push({ id, uid: u.uid, email: u.email || '' }); l.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true })); writeSlots(l); };
+  const removeSlot = id => writeSlots(readSlots().filter(x => x.id !== id));
+  const storedSlot = () => { try { return localStorage.getItem(prefix + 'slot') || BASE_SLOT; } catch { return BASE_SLOT; } };
+  const setActiveSlot = id => { try { localStorage.setItem(prefix + 'slot', id); } catch {} };
+  const freeSlot = () => { const used = new Set(readSlots().map(x => x.id)); for (let i = 1; i <= MAX_SLOTS; i++) { const id = i === 1 ? BASE_SLOT : BASE_SLOT + '-' + i; if (!used.has(id)) return id; } return null; };
+  function authFor(id) { if (!apps[id]) { const app = appApi.initializeApp(config, id); apps[id] = { app, auth: authAPI.getAuth(app) }; } return apps[id].auth; }
   /* Sin conexión: se abre la última copia guardada, en modo solo lectura. */
   function openOffline(id) {
     uid = id; let c = null;
@@ -129,6 +142,10 @@
   function paint() {
     if(!bar)return;
     primary.hidden=secondary.hidden=retry.hidden=true;
+    const nSlots=readSlots().length;
+    switcher.hidden=!(nSlots&&['cloud','cloud-offline','guest'].includes(scope)&&status!=='boot');
+    switcher.textContent=tr('Cambiar cuenta','Switch account')+(nSlots>1?' ('+nSlots+')':'');
+    switcher.disabled=busy;
     if(status==='boot'){ label.textContent=tr('Comprobando sesión…','Checking session…'); detail.textContent=''; return; }
     if(scope==='cloud-offline'){
       label.textContent=email || tr('Tu cuenta','Your account');
@@ -161,10 +178,15 @@
     bar=document.createElement('section');bar.id='rtw-account';bar.setAttribute('aria-label','Cuenta / Account');
     const msg=document.createElement('div');msg.className='rtw-account-copy';label=document.createElement('strong');detail=document.createElement('span');detail.setAttribute('role','status');msg.append(label,detail);
     const actions=document.createElement('div');actions.className='rtw-account-actions';
-    primary=document.createElement('button');secondary=document.createElement('button');retry=document.createElement('button');
-    for(const b of [primary,secondary,retry]){b.type='button';actions.append(b);}
+    primary=document.createElement('button');secondary=document.createElement('button');retry=document.createElement('button');switcher=document.createElement('button');
+    switcher.className='rtw-account-switch';switcher.setAttribute('aria-haspopup','menu');switcher.hidden=true;
+    for(const b of [switcher,primary,secondary,retry]){b.type='button';actions.append(b);}
+    menu=document.createElement('div');menu.className='rtw-switch-menu';menu.setAttribute('role','menu');menu.hidden=true;
+    switcher.addEventListener('click',e=>{e.stopPropagation();menu.hidden?openSwitch():(menu.hidden=true);});
+    document.addEventListener('click',e=>{if(!menu.hidden&&!menu.contains(e.target))menu.hidden=true;});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')menu.hidden=true;});
     primary.className='rtw-account-primary';primary.addEventListener('click',()=>scope==='cloud'?logout():login());secondary.addEventListener('click',syncNow);retry.addEventListener('click',()=>{if(scope==='cloud-offline'){location.reload();return;}if(conflict){if(confirm(tr('¿Recargar? Los cambios locales no sincronizados se perderán. Descarga primero una copia en Configuración.','Reload? Unsynced changes will be lost. Download a backup in Settings first.')))reloadClean();}else if(status==='load-error'||scope!=='cloud')location.reload();else flush();});
-    bar.append(msg,actions);document.body.prepend(bar);document.body.classList.add('rtw-account-layout');
+    bar.append(msg,actions,menu);document.body.prepend(bar);document.body.classList.add('rtw-account-layout');
     new MutationObserver(paint).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});paint();
   }
   async function loadCloud(user){
@@ -208,26 +230,56 @@
     })();paint();const ok=await inflight;inflight=null;paint();if(ok&&pending&&!locked) return flush();return ok;
   }
   function guestOk(){
+    if(scope!=='guest')return true;
     let guestCount=0;try{guestCount=parse(readGuest('wallets'),[]).length||0;}catch{}
     return !guestCount||confirm(tr('Las wallets de invitado se mantienen separadas. Para llevarlas a tu cuenta, descarga una copia desde Configuración e impórtala después de iniciar sesión. ¿Continuar?','Guest wallets stay separate. To move them, download a backup in Settings and import it after signing in. Continue?'));
   }
+  /* Menú «Cambiar cuenta»: cuentas abiertas en este dispositivo, añadir otra y modo invitado. */
+  function openSwitch(){
+    const list=readSlots(), current=scope==='guest'?'guest':slotId;
+    const item=(text,sub,on,fn,extra='')=>{const b=el('button',{type:'button',role:'menuitem',class:'rtw-switch-item'+extra},[el('span',{class:'rtw-switch-main',text}),...(sub?[el('span',{class:'rtw-switch-sub',text:sub})]:[])]);if(on){b.setAttribute('aria-current','true');b.prepend(el('span',{class:'rtw-switch-check',text:'✓'}));}b.addEventListener('click',e=>{e.stopPropagation();menu.hidden=true;fn();});return b;};
+    const kids=[el('div',{class:'rtw-switch-title',text:tr('Cuentas en este dispositivo','Accounts on this device')})];
+    for(const x of list)kids.push(item(x.email||tr('Cuenta sin correo','Account without email'),x.id===current?tr('Viendo ahora','Viewing now'):'',x.id===current,()=>{if(x.id!==current)switchTo(x.id);}));
+    const free=freeSlot();
+    kids.push(item(tr('+ Añadir otra cuenta','+ Add another account'),free?'':tr('Máximo '+MAX_SLOTS+' cuentas','Up to '+MAX_SLOTS+' accounts'),false,()=>{if(free&&auth)openDialog();},free?'':' rtw-switch-off'));
+    kids.push(item(tr('Modo invitado (sin cuenta)','Guest mode (no account)'),tr('Wallets guardadas solo en este navegador','Wallets saved only in this browser'),current==='guest',()=>{if(current!=='guest')switchTo('guest');}));
+    menu.replaceChildren(...kids);menu.hidden=false;menu.querySelector('[aria-current]')?.focus();
+  }
+  async function switchTo(id){
+    if(busy)return;
+    if(scope==='cloud'&&(pending||inflight)){busy=true;paint();const ok=await flush();busy=false;if(!ok&&!confirm(tr('Hay cambios sin guardar en la nube. ¿Cambiar de cuenta de todos modos?','Some changes are not saved to the cloud. Switch account anyway?'))){paint();return;}}
+    setActiveSlot(id);if(!locked)reloadClean();
+  }
+  /* Tras entrar en una instancia nueva: se apunta la cuenta y se pasa a verla. Si ya estaba abierta, se reutiliza. */
+  async function finishLogin(target,a){
+    const u=a.currentUser;if(!u)return;
+    const dup=readSlots().find(x=>x.uid===u.uid&&x.id!==target);
+    if(dup){try{await authAPI.signOut(a);}catch{}setActiveSlot(dup.id);}
+    else{upsertSlot(target,u);setActiveSlot(target);}
+    if(!locked)reloadClean();
+  }
+  const loginTarget=()=>freeSlot();
   function login(){ if(busy||!guestEnabled||!auth)return; openDialog(); }
   async function loginGoogle(){
-    if(busy||!guestEnabled||!auth||!guestOk())return;
+    if(busy||!auth)return;
+    const target=loginTarget();if(!target)return dlgError(tr('Ya tienes '+MAX_SLOTS+' cuentas abiertas. Cierra sesión en alguna para añadir otra.','You already have '+MAX_SLOTS+' accounts open. Sign out of one to add another.'));
+    if(!guestOk())return;
     busy=true;error='';paint();dlgBusy(true);
-    try{const p=new authAPI.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});await authAPI.signInWithPopup(auth,p);if(!locked)reloadClean();}
+    try{const a=authFor(target);await authAPI.setPersistence(a,authAPI.browserLocalPersistence);const p=new authAPI.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});await authAPI.signInWithPopup(a,p);await finishLogin(target,a);}
     catch(e){busy=false;dlgBusy(false);dlgError(errorText(e));paint();}
   }
   async function loginEmail(mode,mail,pass,pass2){
-    if(busy||!guestEnabled||!auth)return;
+    if(busy||!auth)return;
     mail=(mail||'').trim();
+    const target=loginTarget();if(!target)return dlgError(tr('Ya tienes '+MAX_SLOTS+' cuentas abiertas. Cierra sesión en alguna para añadir otra.','You already have '+MAX_SLOTS+' accounts open. Sign out of one to add another.'));
     if(mode==='signup'){ if(!passOk(pass))return dlgError(errorText({code:'weak-password'})); if(pass!==pass2)return dlgError(errorText({code:'password-mismatch'})); }
     if(!guestOk())return;
     busy=true;error='';paint();dlgBusy(true);
     try{
-      if(mode==='signup'){ const cred=await authAPI.createUserWithEmailAndPassword(auth,mail,pass); try{await authAPI.sendEmailVerification(cred.user);}catch{} }
-      else await authAPI.signInWithEmailAndPassword(auth,mail,pass);
-      if(!locked)reloadClean();
+      const a=authFor(target);await authAPI.setPersistence(a,authAPI.browserLocalPersistence);
+      if(mode==='signup'){ const cred=await authAPI.createUserWithEmailAndPassword(a,mail,pass); try{await authAPI.sendEmailVerification(cred.user);}catch{} }
+      else await authAPI.signInWithEmailAndPassword(a,mail,pass);
+      await finishLogin(target,a);
     }catch(e){busy=false;dlgBusy(false);dlgError(errorText(e));paint();}
   }
   async function resetPassword(mail){
@@ -259,7 +311,7 @@
     if(!dlg){
       dlg=el('dialog',{id:'rtw-auth','aria-label':tr('Acceder','Sign in')});
       const close=el('button',{type:'button',class:'rtw-dlg-close','aria-label':tr('Cerrar','Close'),text:'×'});close.addEventListener('click',()=>dlg.close());
-      const title=el('h2',{text:tr('Accede a tu cuenta','Access your account')});
+      const title=el('h2',{class:'rtw-dlg-title',text:tr('Accede a tu cuenta','Access your account')});
       const sub=el('p',{class:'rtw-dlg-sub',text:tr('Tus wallets se sincronizan entre tus dispositivos. Solo guardamos nombres y direcciones públicas, nunca claves.','Your wallets sync across your devices. We only store names and public addresses, never keys.')});
       const g=el('button',{type:'button',class:'rtw-dlg-google',text:tr('Continuar con Google','Continue with Google')});g.addEventListener('click',loginGoogle);
       const sep=el('div',{class:'rtw-dlg-sep',text:tr('o con correo y contraseña','or with email and password')});
@@ -284,12 +336,13 @@
       document.body.append(dlg);
       dlgEls={tabIn,tabUp,mail,pass,pass2,pass2Wrap,rules,forgot,msg,submit};
     }
+    dlg.querySelector('.rtw-dlg-title').textContent=scope==='guest'&&!readSlots().length?tr('Accede a tu cuenta','Access your account'):tr('Añadir otra cuenta','Add another account');
     setMode('signin'); dlgBusy(false); dlg.showModal(); dlgEls.mail.focus();
   }
   async function logout(){
     if(busy||!auth)return;
     busy=true;paint();if(pending||inflight){const ok=await flush();if(!ok&&!confirm(tr('Hay cambios sin guardar en la nube. Cancela y descarga una copia en Configuración si quieres conservarlos. ¿Cerrar sesión de todos modos?','Some changes are not saved to the cloud. Cancel and download a backup in Settings to keep them. Sign out anyway?'))){busy=false;paint();return;}}
-    try{const old=uid;await authAPI.signOut(auth);dropUser(old);if(!locked)reloadClean();}catch(e){busy=false;error=errorText(e);paint();}
+    try{const old=uid;await authAPI.signOut(auth);dropUser(old);removeSlot(slotId);const next=readSlots()[0];setActiveSlot(next?next.id:'guest');if(!locked)reloadClean();}catch(e){busy=false;error=errorText(e);paint();}
   }
   async function syncNow(){if(busy||scope!=='cloud')return;busy=true;paint();const ok=await flush();if(ok&&!pending)reloadClean();else{busy=false;paint();}}
   function begin(){
@@ -297,16 +350,22 @@
     if(!configured||!webOrigin){scope='guest';setStatus('ready');return Promise.resolve(true);}
     return (async()=>{
       try{
-        const [appApi,a,f]=await Promise.all([import(SDK+'firebase-app.js'),import(SDK+'firebase-auth.js'),import(SDK+'firebase-firestore.js')]);
-        const app=appApi.initializeApp(config,'romero-tracker-wallets');authAPI=a;fs=f;auth=a.getAuth(app);db=f.initializeFirestore(app,{localCache:f.memoryLocalCache()});
+        const [appMod,a,f]=await Promise.all([import(SDK+'firebase-app.js'),import(SDK+'firebase-auth.js'),import(SDK+'firebase-firestore.js')]);
+        appApi=appMod;authAPI=a;fs=f;
+        const wanted=storedSlot(), guestView=wanted==='guest';
+        slotId=guestView||!wanted.startsWith(BASE_SLOT)?BASE_SLOT:wanted;
+        auth=authFor(slotId);db=f.initializeFirestore(apps[slotId].app,{localCache:f.memoryLocalCache()});
         await a.setPersistence(auth,a.browserLocalPersistence);
         await auth.authStateReady();
-        const u=auth.currentUser;uid=u?.uid||null;
-        a.onAuthStateChanged(auth,user=>{if((user?.uid||null)!==uid&&!locked)reloadClean();});
-        if(u)return loadCloud(u);
-        scope='guest';guestEnabled=true;setStatus('ready');return true;
+        const u=guestView?null:auth.currentUser;uid=u?.uid||null;
+        if(!guestView)a.onAuthStateChanged(auth,user=>{if((user?.uid||null)!==uid&&!locked)reloadClean();});
+        if(u){upsertSlot(slotId,u);return loadCloud(u);}
+        let note='';
+        if(!guestView&&readSlots().some(x=>x.id===slotId)){removeSlot(slotId);note=tr('La sesión de esa cuenta había caducado. Vuelve a entrar con ella.','That account’s session had expired. Sign in again.');}
+        if(!guestView&&readSlots().length){const next=readSlots()[0];setActiveSlot(next.id);rootLock();location.reload();return false;}
+        scope='guest';guestEnabled=true;setStatus('ready',note);return true;
       }catch(e){
-        let last=null;try{last=localStorage.getItem(prefix+'lastuid');}catch{}
+        let last=null;const want=storedSlot();try{last=want==='guest'?null:(localStorage.getItem(prefix+'lastuid:'+want)||(want===BASE_SLOT?localStorage.getItem(prefix+'lastuid'):null));}catch{}if(want!=='guest'&&want.startsWith(BASE_SLOT))slotId=want;
         if(isNetErr(e)&&last&&openOffline(last))return true;
         if(isNetErr(e)){scope='guest';setStatus('ready',tr('Sin conexión: no se puede iniciar sesión ahora.','Offline: you cannot sign in right now.'));return true;}
         scope='blocked';setStatus('load-error',errorText(e));return false;

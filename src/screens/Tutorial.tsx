@@ -162,6 +162,12 @@ function topics(L: L): Topic[] {
           L('La contraseña debe tener al menos 8 caracteres, con mayúsculas, minúsculas y números. Verás cada requisito marcarse en verde.', 'The password needs at least 8 characters with uppercase, lowercase and numbers. Each requirement turns green as you type.'),
           L('Si la olvidas, pulsa «¿Has olvidado tu contraseña?» y te llegará un correo para cambiarla.', 'If you forget it, press "Forgot your password?" and you will get an email to reset it.'),
         ] },
+        { kind: 'steps', title: L('Varias cuentas en el mismo dispositivo', 'Several accounts on the same device'), items: [
+          L('Con una cuenta abierta, pulsa «Cambiar cuenta» (arriba del todo) y luego «+ Añadir otra cuenta». Entra con la otra cuenta.', 'With an account open, press "Switch account" (at the very top) and then "+ Add another account". Sign in with the other account.'),
+          L('Puedes tener hasta 5 cuentas abiertas a la vez. Cada una tiene sus propias wallets.', 'You can have up to 5 accounts open at once. Each one has its own wallets.'),
+          L('Para cambiar, pulsa «Cambiar cuenta» y elige la cuenta que quieres ver. También puedes elegir «Modo invitado» sin cerrar ninguna.', 'To switch, press "Switch account" and pick the account you want to see. You can also choose "Guest mode" without signing out of any.'),
+          L('«Cerrar sesión» solo cierra la cuenta que estás viendo; las demás siguen abiertas.', '"Sign out" only closes the account you are viewing; the others stay open.'),
+        ] },
         { kind: 'warn', text: L('Las wallets del modo invitado y las de tu cuenta están separadas. Para pasar las de invitado a tu cuenta: Configuración → «Descargar copia de seguridad» en modo invitado, inicia sesión y después «Importar copia».', 'Guest wallets and account wallets are separate. To move guest wallets to your account: Settings → "Download backup" in guest mode, sign in, then "Import backup".') },
         { kind: 'list', title: L('Copia de seguridad (Configuración)', 'Backup (Settings)'), items: [
           L('Descargar copia: un archivo con los nombres y direcciones públicas de tus wallets.', 'Download backup: a file with your wallets’ names and public addresses.'),
