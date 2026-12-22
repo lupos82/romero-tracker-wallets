@@ -277,6 +277,32 @@ with sync_playwright() as p:
     c.screenshot(path=f'{OUT}/15-cuenta-offline.png')
     cc.close()
 
+    # Varias cuentas en el mismo dispositivo y botón «Cambiar cuenta»
+    mc = b.new_context(viewport={'width': 1280, 'height': 860}, locale='es-ES', service_workers='block'); mc.route('**/*', router)
+    m = mc.new_page(); m.goto(BASE); m.wait_for_timeout(300)
+    wa = [{'id': 'a1', 'name': 'Cuenta de Ana', 'kind': 'other', 'createdAt': 1, 'addresses': [{'address': mock.BTC, 'family': 'btc', 'chains': ['bitcoin']}]}]
+    wb = [{'id': 'b1', 'name': 'Cuenta de Bea', 'kind': 'other', 'createdAt': 1, 'addresses': [{'address': mock.TRX, 'family': 'tron', 'chains': ['tron']}]}]
+    m.evaluate("([a, b]) => { localStorage.clear(); localStorage.setItem('__fake_user', 'ana@test.com'); localStorage.setItem('__fake_doc', JSON.stringify({ wallets: JSON.stringify(a), settings: '{}', revision: 1 })); localStorage.setItem('__fake_doc:u-beatestcom', JSON.stringify({ wallets: JSON.stringify(b), settings: '{}', revision: 1 })) }", [wa, wb])
+    m.goto(BASE + '#/wallets'); m.reload(); m.wait_for_timeout(1500)
+    ok('ana@test.com' in m.inner_text('#rtw-account') and 'Cuenta de Ana' in m.inner_text('main'), 'primera cuenta abierta')
+    m.get_by_role('button', name='Cambiar cuenta').click(); m.wait_for_timeout(200)
+    menu = m.locator('.rtw-switch-menu'); ok(menu.is_visible() and 'ana@test.com' in menu.inner_text() and 'Añadir otra cuenta' in menu.inner_text(), 'menú de cuentas')
+    menu.get_by_role('menuitem', name='+ Añadir otra cuenta').click(); m.wait_for_timeout(300)
+    d = m.locator('#rtw-auth'); ok('Añadir otra cuenta' in d.inner_text(), 'ventana «Añadir otra cuenta»')
+    d.locator('input[type=email]').fill('bea@test.com'); d.get_by_placeholder('Contraseña', exact=True).fill('Correcta123'); d.locator('.rtw-dlg-submit').click()
+    m.wait_for_timeout(2000)
+    ok('bea@test.com' in m.inner_text('#rtw-account') and 'Cuenta de Bea' in m.inner_text('main') and 'Cuenta de Ana' not in m.inner_text('main'), 'segunda cuenta añadida y activa, con sus wallets')
+    ok('Cambiar cuenta (2)' in m.inner_text('#rtw-account'), 'botón muestra 2 cuentas')
+    m.get_by_role('button', name='Cambiar cuenta (2)').click(); m.locator('.rtw-switch-menu').get_by_role('menuitem', name='ana@test.com').click(); m.wait_for_timeout(2000)
+    ok('ana@test.com' in m.inner_text('#rtw-account') and 'Cuenta de Ana' in m.inner_text('main'), 'cambio rápido a la primera cuenta')
+    m.screenshot(path=f'{OUT}/17-multicuenta.png')
+    m.get_by_role('button', name='Cambiar cuenta (2)').click(); m.locator('.rtw-switch-menu').get_by_role('menuitem', name='Modo invitado (sin cuenta)').click(); m.wait_for_timeout(1500)
+    ok('Modo invitado' in m.inner_text('#rtw-account') and 'Cambiar cuenta (2)' in m.inner_text('#rtw-account'), 'modo invitado sin cerrar las cuentas')
+    m.get_by_role('button', name='Cambiar cuenta (2)').click(); m.locator('.rtw-switch-menu').get_by_role('menuitem', name='bea@test.com').click(); m.wait_for_timeout(1500)
+    m.get_by_role('button', name='Cerrar sesión').click(); m.wait_for_timeout(2000)
+    ok('ana@test.com' in m.inner_text('#rtw-account') and 'Cambiar cuenta' in m.inner_text('#rtw-account') and '(2)' not in m.inner_text('#rtw-account'), 'cerrar sesión solo quita esa cuenta y pasa a la otra')
+    mc.close()
+
     # Sin conexión (modo invitado): la app se abre desde la copia del dispositivo
     oc = b.new_context(viewport={'width': 1280, 'height': 860}, locale='es-ES'); oc.route('**/*', router)
     o = oc.new_page(); o.goto(BASE); o.wait_for_timeout(300)
