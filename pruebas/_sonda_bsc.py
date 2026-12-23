@@ -9,21 +9,16 @@ def call(method, params):
     try:
         with urllib.request.urlopen(req, timeout=25) as r: return json.loads(r.read()), round(time.time()-t,2)
     except Exception as e: return {'error':str(e)[:120]}, round(time.time()-t,2)
+time.sleep(60)
 head=int(call('eth_blockNumber',[])[0]['result'],16)
-r,dt=call('eth_getLogs',[{'fromBlock':hex(head-4999),'toBlock':hex(head),'address':TOK,'topics':[T,None,TO]}]); print('array 4 tokens', 'OK' if 'result' in r else r.get('error'), dt)
-ok=err=0; t0=time.time(); found=0
-for i in range(100):
-    to_=head-i*5000; r,dt=call('eth_getLogs',[{'fromBlock':hex(to_-4999),'toBlock':hex(to_),'address':TOK,'topics':[T,None,TO]}])
-    if 'result' in r: ok+=1; found+=len(r['result'])
-    else:
-        err+=1; print(' err at',i,str(r.get('error'))[:90])
-        if err>3: break
-print('seq100', ok, err, 'found', found, round(time.time()-t0,1),'s')
-import concurrent.futures as cf
-t0=time.time()
-def q(i):
-    to_=head-600000-i*5000; return 'result' in call('eth_getLogs',[{'fromBlock':hex(to_-4999),'toBlock':hex(to_),'address':TOK,'topics':[T,None,TO]}])[0]
-with cf.ThreadPoolExecutor(4) as ex: res=list(ex.map(q, range(120)))
-print('parallel4 x120 ok', sum(res), 'of', len(res), round(time.time()-t0,1),'s')
-# historial: buscar mas atras 1 mes en bloques muestreados
-r,dt=call('eth_getLogs',[{'fromBlock':hex(head-6000000),'toBlock':hex(head-5995001),'address':TOK,'topics':[T,None,TO]}]); print('old 1 month', 'OK' if 'result' in r else r.get('error'), dt)
+for gap in [1.2, 0.6]:
+    ok=err=0; t0=time.time()
+    for i in range(30):
+        to_=head-i*5000; r,dt=call('eth_getLogs',[{'fromBlock':hex(to_-4999),'toBlock':hex(to_),'address':TOK,'topics':[T,None,TO]}])
+        if 'result' in r: ok+=1
+        else:
+            err+=1; print(' gap',gap,'err at',i,str(r.get('error'))[:70])
+            if err>2: break
+        time.sleep(gap)
+    print('gap',gap,'ok',ok,'err',err, round(time.time()-t0,1),'s')
+    time.sleep(60)
