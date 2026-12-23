@@ -1,8 +1,0 @@
-name: Sonda BSC (temporal)
-on: { push: { branches: [sonda-bsc] } }
-jobs:
-  sonda:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: python3 pruebas/_sonda_bsc.py
