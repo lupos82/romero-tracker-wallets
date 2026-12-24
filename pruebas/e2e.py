@@ -277,6 +277,16 @@ with sync_playwright() as p:
     c.screenshot(path=f'{OUT}/15-cuenta-offline.png')
     cc.close()
 
+    # BNB Chain: movimientos a través del intermediario de Cloudflare (NodeReal)
+    bc = b.new_context(viewport={'width': 1280, 'height': 860}, locale='es-ES', service_workers='block'); bc.route('**/*', router)
+    q = bc.new_page(); q.goto(BASE); q.wait_for_timeout(300)
+    q.evaluate("([a]) => { localStorage.clear(); localStorage.setItem('rtw:wallets', JSON.stringify([{id:'bs',name:'Wallet BSC',kind:'other',createdAt:1,addresses:[{address:a,family:'evm',chains:['bsc']}]}])) }", [mock.BSC_ADDR])
+    q.goto(BASE + '#/movimientos'); q.reload(); q.wait_for_timeout(3000)
+    mt = q.inner_text('main')
+    ok('USDT' in mt and '1.000' in mt and 'BNB Chain' in mt, 'movimiento de USDT en BNB Chain visible')
+    ok('Sin historial disponible en BNB Chain' not in mt, 'BNB Chain ya no aparece como «sin historial»')
+    bc.close()
+
     # Varias cuentas en el mismo dispositivo y botón «Cambiar cuenta»
     mc = b.new_context(viewport={'width': 1280, 'height': 860}, locale='es-ES', service_workers='block'); mc.route('**/*', router)
     m = mc.new_page(); m.goto(BASE); m.wait_for_timeout(300)

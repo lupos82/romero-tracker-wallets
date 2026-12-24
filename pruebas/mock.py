@@ -9,16 +9,26 @@ NOW = int(time.time())
 USDC_ETH = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48'
 SPAM = '0x9999999999999999999999999999999999999999'
 USDT_TRON = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'
+BSC_ADDR = '0x5555555555555555555555555555555555555555'
+USDT_BSC = '0x55d398326f99059ff775485246999027b3197955'
 iso = lambda t: time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(t))
 FAIL = {'arbitrum': False}
 
 def prices(ids):
     table = {'coingecko:ethereum': (3000, 'ETH', 18), 'coingecko:bitcoin': (60000, 'BTC', 8), 'coingecko:tron': (0.25, 'TRX', 6), 'coingecko:solana': (150, 'SOL', 9),
-             f'ethereum:{USDC_ETH}': (1, 'USDC', 6), f'tron:{USDT_TRON}': (1, 'USDT', 6), 'ethereum:0x7777777777777777777777777777777777777777': (1, 'USDT', 6), 'coingecko:polygon-ecosystem-token': (0.5, 'POL', 18), 'coingecko:binancecoin': (600, 'BNB', 18), 'coingecko:avalanche-2': (30, 'AVAX', 18)}
+             f'ethereum:{USDC_ETH}': (1, 'USDC', 6), f'tron:{USDT_TRON}': (1, 'USDT', 6), 'ethereum:0x7777777777777777777777777777777777777777': (1, 'USDT', 6), 'coingecko:polygon-ecosystem-token': (0.5, 'POL', 18), 'coingecko:binancecoin': (600, 'BNB', 18), 'coingecko:avalanche-2': (30, 'AVAX', 18), f'bsc:{USDT_BSC}': (1, 'USDT', 18)}
     return {'coins': {i: {'price': table[i][0], 'symbol': table[i][1], 'decimals': table[i][2], 'timestamp': NOW, 'confidence': 0.99} for i in ids if i in table}}
 
 def handle(url, method, body):
     u = urlparse(url); h = u.netloc; p = u.path; q = parse_qs(u.query)
+    if h == 'rtw-bsc.vrarp82.workers.dev':
+        r = json.loads(body); prm = (r.get('params') or [{}])[0] if r.get('params') else {}
+        if r.get('method') == 'eth_blockNumber': return {'jsonrpc': '2.0', 'id': 1, 'result': '0x8691a00'}
+        tr = []
+        if (prm.get('toAddress') or '').lower() == BSC_ADDR and not prm.get('pageKey'):
+            tr = [{'category': '20', 'asset': 'USDT', 'name': 'Tether USD', 'decimal': '18', 'contractAddress': USDT_BSC, 'from': '0x9c620bd9d3808b0ab410d854aa488d6e3e048ff5', 'to': BSC_ADDR,
+                   'hash': '0xc0da88da659384b12c4bff974f0e598c2a719694519388d562eca5d260968a24', 'logIndex': 182, 'blockTimeStamp': NOW - 7200, 'receiptsStatus': 1, 'value': hex(1000 * 10**18)}]
+        return {'jsonrpc': '2.0', 'id': 1, 'result': {'transfers': tr, 'pageKey': ''}}
     if h == 'api.coinbase.com' and p == '/v2/exchange-rates':
         return {'data': {'currency': 'USD', 'rates': {'EUR': '0.9', 'GBP': '0.8', 'JPY': '150.0', 'USD': '1.0'}}}
     if h == 'api.frankfurter.dev':

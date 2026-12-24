@@ -16,7 +16,8 @@ export const SOURCES: Record<ChainId, ChainSource> = {
 export const PROVIDERS = [
   { name: 'Blockscout', what: 'Polygon, Arbitrum, Optimism, Base' },
   { name: 'Routescan', what: 'Ethereum, Avalanche' },
-  { name: 'PublicNode', what: 'BNB Chain, Solana (movimientos), Base (solo si Blockscout no responde)' },
+  { name: 'PublicNode', what: 'BNB Chain (saldos), Solana (movimientos), Base (solo si Blockscout no responde)' },
+  { name: 'NodeReal (MegaNode)', what: 'BNB Chain (movimientos), a través de nuestro intermediario en Cloudflare' },
   { name: 'mempool.space / blockstream.info', what: 'Bitcoin' },
   { name: 'TronGrid', what: 'Tron' },
   { name: 'PublicNode (Tron)', what: 'Tron, solo si TronGrid no responde' },
