@@ -56,7 +56,7 @@ export default function Settings() {
           <li>• {L('Sin publicidad, sin cookies de seguimiento, sin rastreadores y sin analítica.', 'No ads, no tracking cookies, no trackers and no analytics.')}</li>
         </ul>
       </Card>
-      <p className="text-center text-[12px] text-faint">Romero’s Tracker Wallets · {L('gratuito y de código abierto', 'free and open source')} · v1.5</p>
+      <p className="text-center text-[12px] text-faint">Romero’s Tracker Wallets · {L('gratuito y de código abierto', 'free and open source')} · v1.6</p>
       <Modal open={confirmWipe} onClose={() => setConfirmWipe(false)} title={L('¿Borrar todas las wallets del modo o cuenta actual?', 'Delete all wallets from the current mode or account?')} subtitle={L('Tus criptomonedas no se ven afectadas. Si has iniciado sesión, se borrará la lista guardada en la nube y el cambio afectará a tus otros dispositivos al sincronizar.', 'Your crypto is not affected. If signed in, the saved cloud list will be cleared and the change will affect your other devices when synced.')} footer={<><Button variant="ghost" size="lg" onClick={() => setConfirmWipe(false)}>{L('Cancelar', 'Cancel')}</Button><Button variant="danger" size="lg" onClick={() => { setConfirmWipe(false); wipe(); toast({ title: L('Lista borrada. Si estás conectado, comprueba el estado de sincronización.', 'List cleared. If signed in, check the sync status.'), kind: 'info' }) }}>{L('Borrar todo', 'Delete everything')}</Button></>}>
         <p className="text-[14px]">{L('Te recomendamos descargar antes una copia de seguridad.', 'We recommend downloading a backup first.')}</p>
       </Modal>

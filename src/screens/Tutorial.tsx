@@ -26,6 +26,8 @@ function topics(L: L): Topic[] {
           L('Consultar los movimientos (entradas y salidas) y ponerles comentarios.', 'Check your activity (incoming and outgoing) and add comments.'),
           L('Exportar saldos y movimientos a Excel o CSV.', 'Export balances and activity to Excel or CSV.'),
           L('Seguir la evolución de tu patrimonio día a día.', 'Follow how your portfolio evolves day by day.'),
+          L('Ver de un vistazo los cobros nuevos desde tu última visita (marcados como «Nuevo»).', 'See at a glance the new incoming transfers since your last visit (marked "New").'),
+          L('Sacar una valoración de lo que tenías en una fecha, por ejemplo a 31 de diciembre.', 'Get a valuation of what you held on a date, e.g. 31 December.'),
           L('Compartir un enlace de solo lectura con quien quieras.', 'Share a read-only link with anyone you choose.'),
         ] },
         { kind: 'tip', text: L('La aplicación es solo de consulta: lee información pública de la blockchain. Nunca puede mover tus fondos y nunca te pedirá claves privadas, frases semilla (12 o 24 palabras) ni firmas.', 'The app is read-only: it reads public blockchain information. It can never move your funds and will never ask for private keys, seed phrases (12 or 24 words) or signatures.') },
@@ -140,6 +142,13 @@ function topics(L: L): Topic[] {
           L('Elige el formato: Excel (.xlsx) o CSV.', 'Choose the format: Excel (.xlsx) or CSV.'),
           L('Pulsa «Descargar».', 'Press "Download".'),
         ] },
+        { kind: 'steps', title: L('Valoración a fecha (por ejemplo, a 31 de diciembre)', 'Valuation on a date (e.g. 31 December)'), items: [
+          L('En «Exportar», elige «Valoración a fecha».', 'In "Export", choose "Valuation on a date".'),
+          L('Elige la fecha (por defecto, el último 31 de diciembre) y, si quieres, una wallet o un grupo.', 'Pick the date (by default, the last 31 December) and, if you like, a wallet or a group.'),
+          L('Pulsa «Calcular valoración». Verás el total en euros y en dólares y el detalle por criptomoneda.', 'Press "Compute valuation". You will see the total in euros and dollars and the breakdown by asset.'),
+          L('Pulsa «Descargar» para el Excel o el CSV, con una fila TOTAL al final.', 'Press "Download" for the Excel or CSV file, with a TOTAL row at the end.'),
+        ] },
+        { kind: 'tip', text: L('Para que el 31 de diciembre sea exacto, abre la app ese día con internet: guarda una «foto» de tus saldos. Si no, la app los reconstruye con tus movimientos e indica en cada fila cómo se ha obtenido el dato. Revisa el informe con tu asesor fiscal.', 'For an exact 31 December, open the app that day with internet: it saves a snapshot of your balances. Otherwise the app rebuilds them from your activity and each row says how the figure was obtained. Review the report with your tax adviser.') },
         { kind: 'tip', text: L('Para exportar todo el historial, pulsa antes «Cargar todo el histórico disponible». Desde Movimientos, el botón «Exportar filtrados» lleva los mismos filtros que tengas puestos.', 'To export the full history, first press "Load all available history". From Activity, the "Export filtered" button carries the filters you have set.') },
         { kind: 'list', title: L('Qué incluye', 'What it includes'), items: [
           L('Saldos: wallet, dirección, red, criptomoneda, contrato, cantidad exacta, precio y valor en USD y EUR.', 'Balances: wallet, address, network, asset, contract, exact amount, price and value in USD and EUR.'),

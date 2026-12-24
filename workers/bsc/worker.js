@@ -94,8 +94,8 @@ export default {
       const bad = checkParams(body.params[0]);
       if (bad || body.params.length !== 1) return json({ error: 'not allowed: ' + (bad || 'params') }, 400);
       const p = body.params[0];
-      // Tramos ya cerrados (con toBlock concreto) no cambian: caché de un día. El resto, 5 minutos.
-      ttl = p.toBlock && p.toBlock !== 'latest' ? 86400 : p.pageKey ? 86400 : 300;
+      // Tramos ya cerrados (con toBlock concreto) no cambian: caché de un día. El resto, 1 minuto.
+      ttl = p.toBlock && p.toBlock !== 'latest' ? 86400 : 60;
     } else if (body.method === 'eth_blockNumber') {
       if (body.params.length) return json({ error: 'not allowed' }, 400);
     } else return json({ error: 'method not allowed' }, 400);

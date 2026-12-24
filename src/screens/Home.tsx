@@ -60,14 +60,15 @@ export function CoinList({ walletId }: { walletId?: string }) {
 }
 
 export function MoveRow({ m, onClick, showWallet = true }: { m: WMove; onClick?: () => void; showWallet?: boolean }) {
-  const { wallets, hist, histIn, currency, L } = useApp()
+  const { wallets, hist, histIn, currency, newSince, L } = useApp()
   const info = useAssetInfo()(m)
+  const isNew = m.dir === 'in' && newSince != null && m.ts > newSince
   const h = hist[m.id]
   return (
     <button onClick={onClick} className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-raised/50 md:px-5">
       <DirBadge dir={m.dir} />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] font-medium">{m.dir === 'in' ? L('Recibido', 'Received') : L('Enviado', 'Sent')} · {m.symbol}{m.status === 'failed' && <span className="ml-1.5 rounded bg-out/15 px-1.5 text-[11px] font-medium text-out">{L('Fallida', 'Failed')}</span>}</div>
+        <div className="truncate text-[15px] font-medium">{m.dir === 'in' ? L('Recibido', 'Received') : L('Enviado', 'Sent')} · {m.symbol}{m.status === 'failed' && <span className="ml-1.5 rounded bg-out/15 px-1.5 text-[11px] font-medium text-out">{L('Fallida', 'Failed')}</span>}{isNew && <span className="ml-1.5 rounded bg-in/15 px-1.5 py-px align-middle text-[11px] font-semibold text-in">{L('Nuevo', 'New')}</span>}</div>
         <div className="flex items-center gap-1.5 truncate text-[12.5px] text-muted">{showWallet && <>{wallets.find(w => w.id === m.walletId)?.name}<span className="text-faint">·</span></>}<ChainDot chain={m.chain} size={13} />{CHAINS[m.chain].name}<span className="text-faint">·</span>{ago(m.ts)}{m.status === 'pending' && <span className="rounded bg-pending/15 px-1.5 text-[11px] font-medium text-pending">{L('Pendiente', 'Pending')}</span>}</div>
         {m.tag && <div className="mt-1 flex"><TagBadge tag={m.tag} auto={m.tagAuto} /></div>}
         {m.note && <div className="mt-0.5 flex items-center gap-1 truncate text-[12.5px] text-fg/80"><MessageSquareText className="h-3.5 w-3.5 shrink-0 text-primary" /><span className="truncate">{m.note}</span></div>}
@@ -97,6 +98,31 @@ export function FirstRun() {
   )
 }
 
+
+/** Cobros recibidos desde la visita anterior en este dispositivo. */
+function NewIncomeCard() {
+  const { newSince, markSeen, go, hist, histIn, currency, L } = useApp()
+  const all = useMoves()
+  const visible = useMoveVisible()
+  if (newSince == null) return null
+  const list = all.filter(m => m.dir === 'in' && m.ts > newSince && m.status !== 'failed' && visible(m)).sort((a, b) => b.ts - a.ts)
+  if (!list.length) return null
+  const vals = list.map(m => histIn(hist[m.id], m.ts))
+  const total = vals.every(v => v != null) ? vals.reduce((a, v) => a + (v as number), 0) : null
+  return (
+    <Card className="rounded-2xl border-in/40 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-[18px] font-semibold">{list.length === 1 ? L('Has recibido 1 movimiento nuevo', 'You received 1 new transfer') : L(`Has recibido ${list.length} movimientos nuevos`, `You received ${list.length} new transfers`)}</h2>
+          <p className="mt-0.5 text-[13px] text-muted">{L(`Desde tu última visita (${dshort(newSince)} a las ${hm(newSince)})`, `Since your last visit (${dshort(newSince)} at ${hm(newSince)})`)}{total != null && <> · <span className="font-semibold text-in">+{fiat(total, currency, { dp: 2 })}</span></>}</p>
+        </div>
+        <Button variant="outline" size="sm" onClick={markSeen}>{L('Marcar como visto', 'Mark as seen')}</Button>
+      </div>
+      <Card className="mt-3 divide-y divide-line overflow-hidden rounded-xl">{list.slice(0, 5).map(m => <MoveRow key={m.walletId + m.id} m={m} onClick={() => go('/movimientos?m=' + encodeURIComponent(m.walletId + '~' + m.id))} />)}</Card>
+      {list.length > 5 && <button onClick={() => go('/movimientos')} className="mt-2 text-[13.5px] font-medium text-primary">{L(`Ver los ${list.length}`, `See all ${list.length}`)} →</button>}
+    </Card>
+  )
+}
 
 /** Total de cada grupo de wallets (solo aparece si has creado algún grupo). */
 function GroupsCard() {
@@ -225,6 +251,8 @@ export default function Home() {
           </> : <p className="mt-6 text-center text-[13.5px] text-muted">{L('Aún no hay saldos con precio.', 'No priced balances yet.')}</p>}
         </Card>
       </div>
+
+      <NewIncomeCard />
 
       <GroupsCard />
 

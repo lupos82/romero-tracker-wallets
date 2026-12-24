@@ -1,3 +1,4 @@
+import { useFotoRecorder } from './lib/valuation'
 import { useApp } from './lib/store'
 import { useHistoryRecorder } from './lib/history'
 import { Shell } from './components/shell'
@@ -12,6 +13,7 @@ import Tutorial from './screens/Tutorial'
 export default function App() {
   const { route, shared } = useApp()
   useHistoryRecorder()
+  useFotoRecorder()
   const p = route.path
   let s
   if (p.startsWith('/wallets/')) s = <WalletDetail id={p.split('/')[2]} />

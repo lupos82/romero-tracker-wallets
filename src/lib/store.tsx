@@ -4,7 +4,7 @@ import { isCurrency, setFormatLang, setRates, type Currency } from './format'
 import { currentPrices, eurPerUsdNow, eurPerUsdOn, fxDay, histKey, historicalPrices, llamaId, MIN_CONFIDENCE, ratesOnDays, type Fx, type Price } from './prices'
 import { cleanGroup, cleanTags, type TagValue } from './tags'
 import { SOURCES, type Holding, type Move } from './providers'
-import { load, save, wipeAll } from './storage'
+import { load, loadLocal, save, saveLocal, wipeAll } from './storage'
 import { readShared } from './share'
 
 export type Lang = 'es' | 'en'
@@ -17,8 +17,7 @@ export interface WalletAddress { address: string; family: Family; chains: ChainI
 export interface Wallet { id: string; name: string; kind: WalletKind; addresses: WalletAddress[]; createdAt: number; notes?: Record<string, string>; group?: string; tags?: Record<string, TagValue> }
 /** holdings = null → nunca se ha podido consultar (no se muestra como saldo cero). */
 export interface Snapshot { holdings: Holding[] | null; updatedAt: number | null; error: string | null }
-/** sig: «huella» del saldo cuando se pidieron los movimientos (para no repetir consultas de pago por uso). */
-export interface MoveSource { moves: Move[]; cursor: unknown | null; done: boolean; error: string | null; loadedAt: number | null; historyFrom?: number; sig?: string }
+export interface MoveSource { moves: Move[]; cursor: unknown | null; done: boolean; error: string | null; loadedAt: number | null; historyFrom?: number }
 export interface HistValue { usd: number | null; eur: number | null }
 export interface Toast { id: number; title: string; body?: string; kind?: 'ok' | 'info' | 'error' }
 interface Settings { theme: 'dark' | 'light'; currency: Currency; lang: Lang; hideSmall: boolean; hideSpam: boolean; notice: boolean }
@@ -47,7 +46,7 @@ export const T = {
 
 const AUTO_REFRESH_MS = 10 * 60 * 1000
 const COOLDOWN_S = 60
-const MAX_MOVES_PER_SOURCE = 3000
+export const MAX_MOVES_PER_SOURCE = 3000
 
 interface Ctx extends Settings {
   /** true = vista compartida de solo lectura (no se puede editar ni se guarda nada). */
@@ -56,6 +55,9 @@ interface Ctx extends Settings {
   readonly: boolean
   /** false = el dispositivo no tiene conexión a internet. */
   online: boolean
+  /** Momento de la visita anterior en este dispositivo: lo recibido después se marca como «Nuevo» (null = primera visita). */
+  newSince: number | null
+  markSeen: () => void
   setTheme: (t: 'dark' | 'light') => void; setCurrency: (c: Currency) => void; setLang: (l: Lang) => void
   setHideSmall: (b: boolean) => void; setHideSpam: (b: boolean) => void; setNotice: (b: boolean) => void
   t: typeof T.es; L: (es: string, en: string) => string
@@ -77,6 +79,8 @@ interface Ctx extends Settings {
   setGroup: (walletId: string, group: string) => void
   renameWallet: (id: string, name: string) => void; removeWallet: (id: string) => void; removeAddress: (id: string, address: string) => void
   loadMoreMoves: (walletId?: string) => Promise<void>; loadAllMoves: (walletId?: string, onProgress?: (n: number) => void) => Promise<void>
+  /** Carga movimientos antiguos hasta cubrir la fecha ts en todas las redes con historial (para reconstruir saldos). */
+  loadMovesUntil: (ts: number, onProgress?: (n: number) => void) => Promise<void>
   priceOf: (chain: ChainId, contract: string | null) => number | null
   exportBackup: () => string; importBackup: (json: string) => number; wipe: () => void
 }
@@ -97,6 +101,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Cuenta abierta sin conexión: se ve la última copia guardada, sin poder editar.
   const readonly = !!shared || window.RTWAccount?.mode === 'cloud-offline'
   const [online, setOnline] = useState(() => navigator.onLine !== false)
+  // Visita anterior: se lee al abrir y se guarda la de ahora para la próxima vez.
+  const [newSince, setNewSince] = useState<number | null>(() => {
+    if (shared) return null
+    const prev = loadLocal<number | null>('seen', null)
+    saveLocal('seen', Date.now())
+    return typeof prev === 'number' ? prev : null
+  })
+  const markSeen = useCallback(() => { const t = Date.now(); setNewSince(t); if (!shared) saveLocal('seen', t) }, [shared])
   const saved = load<Partial<Settings>>('settings', {})
   const [settings, setSettings] = useState<Settings>({ theme: (init.params.get('theme') as 'light') || saved.theme || (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'), currency: isCurrency(saved.currency) ? saved.currency : 'EUR', lang: saved.lang ?? (navigator.language?.startsWith('es') ? 'es' : navigator.language ? 'en' : 'es'), hideSmall: saved.hideSmall ?? true, hideSpam: saved.hideSpam ?? true, notice: saved.notice ?? true })
   const set = <K extends keyof Settings>(k: K) => (v: Settings[K]) => setSettings(s => ({ ...s, [k]: v }))
@@ -187,7 +199,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return { ok, fail }
   }, [])
 
-  const mergeMoves = (key: string, moves: Move[], cursor: unknown | null, first: boolean, historyFrom?: number, sig?: string) => {
+  const mergeMoves = (key: string, moves: Move[], cursor: unknown | null, first: boolean, historyFrom?: number) => {
     {
       const s = R.current.msrc
       const prev = s[key]
@@ -196,26 +208,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const merged = [...map.values()].sort((a, b) => b.ts - a.ts).slice(0, MAX_MOVES_PER_SOURCE)
       // En la primera página se conserva el cursor de páginas antiguas ya cargadas.
       const keepCursor = first && prev?.loadedAt
-      const next: MoveSource = { moves: merged, cursor: keepCursor ? prev.cursor : cursor, done: keepCursor ? prev.done : cursor == null, error: null, loadedAt: Date.now(), historyFrom: historyFrom ?? prev?.historyFrom, sig: sig ?? prev?.sig }
+      const next: MoveSource = { moves: merged, cursor: keepCursor ? prev.cursor : cursor, done: keepCursor ? prev.done : cursor == null, error: null, loadedAt: Date.now(), historyFrom: historyFrom ?? prev?.historyFrom }
       const n = { ...s, [key]: next }; R.current.msrc = n; setMsrc(n)
     }
   }
-  const THRIFTY = new Set<ChainId>(['bsc'])
   const fetchFirstMoves = useCallback(async (list: { key: string; chain: ChainId; address: string }[]) => {
     const hl = list.filter(x => CHAINS[x.chain].history && SOURCES[x.chain].moves)
     await pool(hl, 3, async ({ key, chain, address }) => {
-      // Redes cuyo historial gasta cuota (BNB Chain vía NodeReal): solo se piden los movimientos
-      // si el saldo ha cambiado desde la última vez, o si hace más de 6 horas.
-      let sig: string | undefined
-      if (THRIFTY.has(chain)) {
-        const snap = R.current.snaps[key]
-        if (snap?.holdings && !snap.error) {
-          sig = snap.holdings.map(h => `${h.contract ?? '-'}:${h.amount}`).sort().join('|')
-          const prev = R.current.msrc[key]
-          if (prev?.loadedAt && !prev.error && prev.sig === sig && Date.now() - prev.loadedAt < 6 * 3600e3) return
-        }
-      }
-      try { const p = await SOURCES[chain].moves!(address, null); mergeMoves(key, p.moves, p.cursor, true, p.historyFrom, sig) }
+      try { const p = await SOURCES[chain].moves!(address, null); mergeMoves(key, p.moves, p.cursor, true, p.historyFrom) }
       catch (e) { const s = R.current.msrc; const prev = s[key]; const n = { ...s, [key]: { moves: prev?.moves ?? [], cursor: prev?.cursor ?? null, done: prev?.done ?? false, error: errText(e), loadedAt: prev?.loadedAt ?? null, historyFrom: prev?.historyFrom } }; R.current.msrc = n; setMsrc(n) }
     })
   }, [])
@@ -315,6 +315,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try { for (let i = 0; i < 40; i++) { onProgress?.(i + 1); if (!(await loadPage(walletId))) break } await updateHist() } finally { setLoadingMoves(false) }
   }, [loadPage, updateHist])
 
+  const loadMovesUntil = useCallback(async (ts: number, onProgress?: (n: number) => void) => {
+    const pending = () => sourcesOf(R.current.wallets).filter(x => CHAINS[x.chain].history && SOURCES[x.chain].moves).filter(x => {
+      const m = R.current.msrc[x.key]
+      if (!m?.loadedAt) return true
+      if (m.done || m.cursor == null) return false
+      const oldest = m.moves.length ? Math.min(...m.moves.map(mv => mv.ts)) : Infinity
+      return oldest > ts && m.moves.length < MAX_MOVES_PER_SOURCE
+    })
+    setLoadingMoves(true)
+    try { for (let i = 0; i < 60 && pending().length; i++) { onProgress?.(i + 1); if (!(await loadPage())) break } }
+    finally { setLoadingMoves(false) }
+  }, [loadPage])
   const exportBackup = useCallback(() => JSON.stringify({ app: 'romero-tracker-wallets', version: 1, exportedAt: new Date().toISOString(), wallets: R.current.wallets, settings }, null, 2), [settings])
   const importBackup = useCallback((json: string) => {
     if (readonly) return 0
@@ -359,10 +371,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const wipe = useCallback(() => { if (readonly) return; wipeAll(); setWallets([]); setSnaps({}); setMsrc({}); setHist({}); setLastRefresh(null) }, [])
 
   const v = useMemo<Ctx>(() => ({
-    ...settings, shared: !!shared, readonly, online, histIn, fxOnDay, ensureFx, setTag, setGroup, setTheme: set('theme'), setCurrency: set('currency'), setLang: set('lang'), setHideSmall: set('hideSmall'), setHideSpam: set('hideSpam'), setNotice: set('notice'),
+    ...settings, shared: !!shared, readonly, online, newSince, markSeen, histIn, fxOnDay, ensureFx, setTag, setGroup, setTheme: set('theme'), setCurrency: set('currency'), setLang: set('lang'), setHideSmall: set('hideSmall'), setHideSpam: set('hideSpam'), setNotice: set('notice'),
     t: T[settings.lang], L, route, go, setParam, toasts, toast,
     wallets, snaps, msrc, prices, fx, hist, lastRefresh, busy, refreshing, cooldown, loadingMoves,
-    refresh, refreshWallet, addWallet, addAddress, setNote, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, priceOf, exportBackup, importBackup, wipe,
-  }), [settings, online, histIn, fxOnDay, ensureFx, setTag, setGroup, L, route, go, setParam, toasts, toast, wallets, snaps, msrc, prices, fx, hist, lastRefresh, busy, refreshing, cooldown, loadingMoves, refresh, refreshWallet, addWallet, addAddress, setNote, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, priceOf, exportBackup, importBackup, wipe]) // eslint-disable-line react-hooks/exhaustive-deps
+    refresh, refreshWallet, addWallet, addAddress, setNote, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, loadMovesUntil, priceOf, exportBackup, importBackup, wipe,
+  }), [settings, online, newSince, markSeen, histIn, fxOnDay, ensureFx, setTag, setGroup, L, route, go, setParam, toasts, toast, wallets, snaps, msrc, prices, fx, hist, lastRefresh, busy, refreshing, cooldown, loadingMoves, refresh, refreshWallet, addWallet, addAddress, setNote, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, loadMovesUntil, priceOf, exportBackup, importBackup, wipe]) // eslint-disable-line react-hooks/exhaustive-deps
   return <C.Provider value={v}>{children}</C.Provider>
 }
