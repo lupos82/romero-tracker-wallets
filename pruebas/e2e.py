@@ -170,6 +170,30 @@ with sync_playwright() as p:
     ok('£' in pg.locator('main .divide-y > button').first.inner_text(), 'valor histórico del movimiento en libras')
     pg.locator('header select').select_option('EUR'); pg.wait_for_timeout(300)
 
+    # Valoración a fecha (31 de diciembre)
+    import datetime as _dt
+    hoy = _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=1))).strftime('%Y-%m-%d')
+    pg.goto(BASE + '#/exportar?from=valuation'); pg.wait_for_timeout(500)
+    ok('Valoración a fecha' in pg.inner_text('main') and pg.locator('main input[type=date]').count() == 1, 'opción «Valoración a fecha» en Exportar')
+    pg.locator('main input[type=date]').fill(hoy); pg.get_by_role('button', name='Calcular valoración').click(); pg.wait_for_timeout(1500)
+    vt = pg.get_by_test_id('valoracion-total').inner_text()
+    ok(vt == '€10.593,00' and 'saldo actual' in pg.inner_text('main'), 'valoración de hoy = total de Inicio: ' + vt)
+    with pg.expect_download() as dl: pg.get_by_role('button', name='Descargar Excel').click()
+    z = zipfile.ZipFile(dl.value.path()); sx = z.read('xl/worksheets/sheet1.xml').decode(); sh = z.read('xl/sharedStrings.xml').decode() if 'xl/sharedStrings.xml' in z.namelist() else ''
+    ok(dl.value.suggested_filename.endswith('.xlsx') and 'Fecha de valoración' in (sh + sx) and 'TOTAL' in (sh + sx) and '10593' in sx, 'Excel de valoración con fila TOTAL')
+    hace3 = (_dt.datetime.now() - _dt.timedelta(days=3)).strftime('%Y-%m-%d')
+    pg.evaluate("([d, a]) => { const f = JSON.parse(localStorage.getItem('rtw:local:guest:fotos') || '{}'); f[d] = { at: Date.parse(d + 'T18:30:00+01:00'), rows: [{ w: 'x', a, c: 'ethereum', k: null, s: 'ETH', n: 'Ether', d: 18, q: '2' }] }; localStorage.setItem('rtw:local:guest:fotos', JSON.stringify(f)) }", [hace3, mock.EVM])
+    wid = pg.evaluate("JSON.parse(localStorage.getItem('rtw:wallets'))[0].id")
+    pg.evaluate("([d, w]) => { const f = JSON.parse(localStorage.getItem('rtw:local:guest:fotos')); f[d].rows[0].w = w; localStorage.setItem('rtw:local:guest:fotos', JSON.stringify(f)) }", [hace3, wid])
+    pg.reload(); pg.wait_for_timeout(800)
+    pg.locator('main input[type=date]').fill(hace3); pg.get_by_role('button', name='Calcular valoración').click(); pg.wait_for_timeout(1500)
+    vt = pg.get_by_test_id('valoracion-total').inner_text()
+    ok('foto guardada ese día a las 18:30' in pg.inner_text('main') and vt.startswith('€4.9'), 'valoración con foto de ese día y precio de esa fecha: ' + vt)
+    ayer = (_dt.datetime.now() - _dt.timedelta(days=1)).strftime('%Y-%m-%d')
+    pg.locator('main input[type=date]').fill(ayer); pg.get_by_role('button', name='Calcular valoración').click(); pg.wait_for_timeout(3000)
+    ok('reconstruidas' in pg.inner_text('main') and pg.get_by_test_id('valoracion-total').count() == 1, 'valoración sin foto: reconstruida con los movimientos')
+    pg.screenshot(path=f'{OUT}/18-valoracion.png', full_page=True)
+
     # Gráfico de evolución
     pg.goto(BASE + '#/inicio'); pg.wait_for_timeout(600)
     ok('Evolución de tu patrimonio' in pg.inner_text('main'), 'tarjeta de evolución')

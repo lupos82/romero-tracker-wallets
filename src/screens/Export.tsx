@@ -1,4 +1,5 @@
-import { ArrowLeftRight, CheckCircle2, FileSpreadsheet, FileText, Loader2, ShieldCheck, Wallet as WalletIcon } from 'lucide-react'
+import { ArrowLeftRight, CalendarCheck, CheckCircle2, FileSpreadsheet, FileText, Loader2, ShieldCheck, Wallet as WalletIcon } from 'lucide-react'
+import ValuationPanel from './Valuation'
 import { useMemo, useState } from 'react'
 import { ALL_CHAINS, CHAINS, type ChainId } from '../lib/chains'
 import { dayLong, dt, ymd } from '../lib/format'
@@ -16,7 +17,7 @@ export default function Export() {
   const info = useAssetInfo()
   const moves = useMoves()
   const p = route.params
-  const [what, setWhat] = useState<'balances' | 'moves'>(p.get('from') === 'moves' ? 'moves' : 'balances')
+  const [what, setWhat] = useState<'balances' | 'moves' | 'valuation'>(p.get('from') === 'moves' ? 'moves' : p.get('from') === 'valuation' ? 'valuation' : 'balances')
   const [f, setF] = useState<MoveFilter>({ ...EMPTY_FILTER, wallet: p.get('wallet') ?? 'all', group: p.get('group') ?? 'all', tag: p.get('tag') ?? 'all', chain: (p.get('chain') as ChainId) ?? 'all', coin: p.get('coin') ?? 'all', dir: (p.get('dir') as 'in') ?? 'all', from: p.get('d1') ?? '', to: p.get('d2') ?? '' })
   const up = (x: Partial<MoveFilter>) => { setF(o => ({ ...o, ...x })); setState('idle') }
   const [fmt, setFmt] = useState<'xlsx' | 'csv'>('xlsx')
@@ -72,7 +73,7 @@ export default function Export() {
       toast({ title: L('Archivo generado en tu navegador', 'File created in your browser'), body: `${name} · ${t.rows.length} ${L('filas', 'rows')}`, kind: 'ok' })
     } catch { setState('idle'); toast({ title: L('No se pudo generar el archivo', 'Could not create the file'), kind: 'error' }) }
   }
-  const Opt = ({ id, icon, t, d }: { id: 'balances' | 'moves'; icon: React.ReactNode; t: string; d: string }) => (
+  const Opt = ({ id, icon, t, d }: { id: 'balances' | 'moves' | 'valuation'; icon: React.ReactNode; t: string; d: string }) => (
     <button onClick={() => { setWhat(id); setState('idle') }} className={cn('flex items-start gap-3.5 rounded-2xl border p-4 text-left transition-colors', what === id ? 'border-primary bg-primary/[.06]' : 'border-line bg-surface hover:border-line-strong')}>
       <span className={cn('grid h-11 w-11 shrink-0 place-items-center rounded-xl', what === id ? 'bg-primary text-white' : 'bg-raised text-muted')}>{icon}</span>
       <span><span className="block text-[16px] font-semibold">{t}</span><span className="text-[13px] text-muted">{d}</span></span>
@@ -81,10 +82,12 @@ export default function Export() {
   return (
     <div className="animate-fade-in">
       <PageTitle title={L('Exportar', 'Export')} subtitle={L('Descarga tus datos en Excel o CSV. El archivo se crea en tu propio navegador.', 'Download your data as Excel or CSV. The file is created in your own browser.')} />
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-3">
         <Opt id="balances" icon={<WalletIcon className="h-5 w-5" />} t={L('Saldos actuales', 'Current balances')} d={L('Qué tienes ahora en cada wallet, con su valor en euros y dólares.', 'What you hold now in each wallet, valued in euros and dollars.')} />
         <Opt id="moves" icon={<ArrowLeftRight className="h-5 w-5" />} t={L('Movimientos', 'Activity')} d={L('Entradas y salidas, con fechas, cantidades y valoración cuando esté disponible.', 'Incoming and outgoing transfers with dates, amounts and value when available.')} />
+        <Opt id="valuation" icon={<CalendarCheck className="h-5 w-5" />} t={L('Valoración a fecha', 'Valuation on a date')} d={L('Lo que tenías un día concreto (por ejemplo, a 31 de diciembre) y cuánto valía.', 'What you held on a given day (e.g. 31 December) and what it was worth.')} />
       </div>
+      {what === 'valuation' ? <ValuationPanel /> : <>
       <Card className="mt-4 rounded-2xl p-5">
         <div className="grid gap-4 md:grid-cols-2">
           <label className="text-[14px] font-medium">Wallet<Select className="mt-1.5" value={f.wallet} onChange={e => up({ wallet: e.target.value })}><option value="all">{L('Todas mis wallets', 'All my wallets')}</option>{wallets.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</Select></label>
@@ -118,6 +121,7 @@ export default function Export() {
         {extra && <div className="flex items-start gap-2"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal" />{L(`Como tu moneda principal es ${CUR_INFO[extra].es.toLowerCase()}, añadimos una columna con el valor en ${extra} (tipo del BCE de cada fecha).`, `Since your main currency is ${CUR_INFO[extra].en}, we add a column with the value in ${extra} (ECB rate of each date).`)}</div>}
         <div className="flex items-start gap-2"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal" />{L('Nada sale de tu dispositivo: el archivo se genera en tu navegador.', 'Nothing leaves your device: the file is created in your browser.')}</div>
       </div>
+      </>}
     </div>
   )
 }

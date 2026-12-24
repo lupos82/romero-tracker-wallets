@@ -46,7 +46,7 @@ export const T = {
 
 const AUTO_REFRESH_MS = 10 * 60 * 1000
 const COOLDOWN_S = 60
-const MAX_MOVES_PER_SOURCE = 3000
+export const MAX_MOVES_PER_SOURCE = 3000
 
 interface Ctx extends Settings {
   /** true = vista compartida de solo lectura (no se puede editar ni se guarda nada). */
@@ -79,6 +79,8 @@ interface Ctx extends Settings {
   setGroup: (walletId: string, group: string) => void
   renameWallet: (id: string, name: string) => void; removeWallet: (id: string) => void; removeAddress: (id: string, address: string) => void
   loadMoreMoves: (walletId?: string) => Promise<void>; loadAllMoves: (walletId?: string, onProgress?: (n: number) => void) => Promise<void>
+  /** Carga movimientos antiguos hasta cubrir la fecha ts en todas las redes con historial (para reconstruir saldos). */
+  loadMovesUntil: (ts: number, onProgress?: (n: number) => void) => Promise<void>
   priceOf: (chain: ChainId, contract: string | null) => number | null
   exportBackup: () => string; importBackup: (json: string) => number; wipe: () => void
 }
@@ -313,6 +315,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try { for (let i = 0; i < 40; i++) { onProgress?.(i + 1); if (!(await loadPage(walletId))) break } await updateHist() } finally { setLoadingMoves(false) }
   }, [loadPage, updateHist])
 
+  const loadMovesUntil = useCallback(async (ts: number, onProgress?: (n: number) => void) => {
+    const pending = () => sourcesOf(R.current.wallets).filter(x => CHAINS[x.chain].history && SOURCES[x.chain].moves).filter(x => {
+      const m = R.current.msrc[x.key]
+      if (!m?.loadedAt) return true
+      if (m.done || m.cursor == null) return false
+      const oldest = m.moves.length ? Math.min(...m.moves.map(mv => mv.ts)) : Infinity
+      return oldest > ts && m.moves.length < MAX_MOVES_PER_SOURCE
+    })
+    setLoadingMoves(true)
+    try { for (let i = 0; i < 60 && pending().length; i++) { onProgress?.(i + 1); if (!(await loadPage())) break } }
+    finally { setLoadingMoves(false) }
+  }, [loadPage])
   const exportBackup = useCallback(() => JSON.stringify({ app: 'romero-tracker-wallets', version: 1, exportedAt: new Date().toISOString(), wallets: R.current.wallets, settings }, null, 2), [settings])
   const importBackup = useCallback((json: string) => {
     if (readonly) return 0
@@ -360,7 +374,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ...settings, shared: !!shared, readonly, online, newSince, markSeen, histIn, fxOnDay, ensureFx, setTag, setGroup, setTheme: set('theme'), setCurrency: set('currency'), setLang: set('lang'), setHideSmall: set('hideSmall'), setHideSpam: set('hideSpam'), setNotice: set('notice'),
     t: T[settings.lang], L, route, go, setParam, toasts, toast,
     wallets, snaps, msrc, prices, fx, hist, lastRefresh, busy, refreshing, cooldown, loadingMoves,
-    refresh, refreshWallet, addWallet, addAddress, setNote, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, priceOf, exportBackup, importBackup, wipe,
-  }), [settings, online, newSince, markSeen, histIn, fxOnDay, ensureFx, setTag, setGroup, L, route, go, setParam, toasts, toast, wallets, snaps, msrc, prices, fx, hist, lastRefresh, busy, refreshing, cooldown, loadingMoves, refresh, refreshWallet, addWallet, addAddress, setNote, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, priceOf, exportBackup, importBackup, wipe]) // eslint-disable-line react-hooks/exhaustive-deps
+    refresh, refreshWallet, addWallet, addAddress, setNote, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, loadMovesUntil, priceOf, exportBackup, importBackup, wipe,
+  }), [settings, online, newSince, markSeen, histIn, fxOnDay, ensureFx, setTag, setGroup, L, route, go, setParam, toasts, toast, wallets, snaps, msrc, prices, fx, hist, lastRefresh, busy, refreshing, cooldown, loadingMoves, refresh, refreshWallet, addWallet, addAddress, setNote, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, loadMovesUntil, priceOf, exportBackup, importBackup, wipe]) // eslint-disable-line react-hooks/exhaustive-deps
   return <C.Provider value={v}>{children}</C.Provider>
 }
