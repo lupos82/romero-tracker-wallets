@@ -4,7 +4,7 @@ import { isCurrency, setFormatLang, setRates, type Currency } from './format'
 import { currentPrices, eurPerUsdNow, eurPerUsdOn, fxDay, histKey, historicalPrices, llamaId, MIN_CONFIDENCE, ratesOnDays, type Fx, type Price } from './prices'
 import { cleanGroup, cleanTags, type TagValue } from './tags'
 import { SOURCES, type Holding, type Move } from './providers'
-import { load, save, wipeAll } from './storage'
+import { load, loadLocal, save, saveLocal, wipeAll } from './storage'
 import { readShared } from './share'
 
 export type Lang = 'es' | 'en'
@@ -55,6 +55,9 @@ interface Ctx extends Settings {
   readonly: boolean
   /** false = el dispositivo no tiene conexión a internet. */
   online: boolean
+  /** Momento de la visita anterior en este dispositivo: lo recibido después se marca como «Nuevo» (null = primera visita). */
+  newSince: number | null
+  markSeen: () => void
   setTheme: (t: 'dark' | 'light') => void; setCurrency: (c: Currency) => void; setLang: (l: Lang) => void
   setHideSmall: (b: boolean) => void; setHideSpam: (b: boolean) => void; setNotice: (b: boolean) => void
   t: typeof T.es; L: (es: string, en: string) => string
@@ -96,6 +99,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Cuenta abierta sin conexión: se ve la última copia guardada, sin poder editar.
   const readonly = !!shared || window.RTWAccount?.mode === 'cloud-offline'
   const [online, setOnline] = useState(() => navigator.onLine !== false)
+  // Visita anterior: se lee al abrir y se guarda la de ahora para la próxima vez.
+  const [newSince, setNewSince] = useState<number | null>(() => {
+    if (shared) return null
+    const prev = loadLocal<number | null>('seen', null)
+    saveLocal('seen', Date.now())
+    return typeof prev === 'number' ? prev : null
+  })
+  const markSeen = useCallback(() => { const t = Date.now(); setNewSince(t); if (!shared) saveLocal('seen', t) }, [shared])
   const saved = load<Partial<Settings>>('settings', {})
   const [settings, setSettings] = useState<Settings>({ theme: (init.params.get('theme') as 'light') || saved.theme || (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'), currency: isCurrency(saved.currency) ? saved.currency : 'EUR', lang: saved.lang ?? (navigator.language?.startsWith('es') ? 'es' : navigator.language ? 'en' : 'es'), hideSmall: saved.hideSmall ?? true, hideSpam: saved.hideSpam ?? true, notice: saved.notice ?? true })
   const set = <K extends keyof Settings>(k: K) => (v: Settings[K]) => setSettings(s => ({ ...s, [k]: v }))
@@ -346,10 +357,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const wipe = useCallback(() => { if (readonly) return; wipeAll(); setWallets([]); setSnaps({}); setMsrc({}); setHist({}); setLastRefresh(null) }, [])
 
   const v = useMemo<Ctx>(() => ({
-    ...settings, shared: !!shared, readonly, online, histIn, fxOnDay, ensureFx, setTag, setGroup, setTheme: set('theme'), setCurrency: set('currency'), setLang: set('lang'), setHideSmall: set('hideSmall'), setHideSpam: set('hideSpam'), setNotice: set('notice'),
+    ...settings, shared: !!shared, readonly, online, newSince, markSeen, histIn, fxOnDay, ensureFx, setTag, setGroup, setTheme: set('theme'), setCurrency: set('currency'), setLang: set('lang'), setHideSmall: set('hideSmall'), setHideSpam: set('hideSpam'), setNotice: set('notice'),
     t: T[settings.lang], L, route, go, setParam, toasts, toast,
     wallets, snaps, msrc, prices, fx, hist, lastRefresh, busy, refreshing, cooldown, loadingMoves,
     refresh, refreshWallet, addWallet, addAddress, setNote, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, priceOf, exportBackup, importBackup, wipe,
-  }), [settings, online, histIn, fxOnDay, ensureFx, setTag, setGroup, L, route, go, setParam, toasts, toast, wallets, snaps, msrc, prices, fx, hist, lastRefresh, busy, refreshing, cooldown, loadingMoves, refresh, refreshWallet, addWallet, addAddress, setNote, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, priceOf, exportBackup, importBackup, wipe]) // eslint-disable-line react-hooks/exhaustive-deps
+  }), [settings, online, newSince, markSeen, histIn, fxOnDay, ensureFx, setTag, setGroup, L, route, go, setParam, toasts, toast, wallets, snaps, msrc, prices, fx, hist, lastRefresh, busy, refreshing, cooldown, loadingMoves, refresh, refreshWallet, addWallet, addAddress, setNote, renameWallet, removeWallet, removeAddress, loadMoreMoves, loadAllMoves, priceOf, exportBackup, importBackup, wipe]) // eslint-disable-line react-hooks/exhaustive-deps
   return <C.Provider value={v}>{children}</C.Provider>
 }
