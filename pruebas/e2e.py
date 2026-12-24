@@ -285,9 +285,6 @@ with sync_playwright() as p:
     mt = q.inner_text('main')
     ok('USDT' in mt and '1.000' in mt and 'BNB Chain' in mt, 'movimiento de USDT en BNB Chain visible')
     ok('Sin historial disponible en BNB Chain' not in mt, 'BNB Chain ya no aparece como «sin historial»')
-    nr = []; q.on('request', lambda r: nr.append(1) if 'workers.dev' in r.url and r.method == 'POST' else None)
-    q.evaluate("localStorage.removeItem('rtw:lastRefresh')"); q.reload(); q.wait_for_timeout(3000)
-    ok(len(nr) == 0 and '1.000' in q.inner_text('main'), f'saldo sin cambios: no se gasta cuota de NodeReal ({len(nr)} consultas)')
     bc.close()
 
     # Varias cuentas en el mismo dispositivo y botón «Cambiar cuenta»

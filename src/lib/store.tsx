@@ -17,8 +17,7 @@ export interface WalletAddress { address: string; family: Family; chains: ChainI
 export interface Wallet { id: string; name: string; kind: WalletKind; addresses: WalletAddress[]; createdAt: number; notes?: Record<string, string>; group?: string; tags?: Record<string, TagValue> }
 /** holdings = null → nunca se ha podido consultar (no se muestra como saldo cero). */
 export interface Snapshot { holdings: Holding[] | null; updatedAt: number | null; error: string | null }
-/** sig: «huella» del saldo cuando se pidieron los movimientos (para no repetir consultas de pago por uso). */
-export interface MoveSource { moves: Move[]; cursor: unknown | null; done: boolean; error: string | null; loadedAt: number | null; historyFrom?: number; sig?: string }
+export interface MoveSource { moves: Move[]; cursor: unknown | null; done: boolean; error: string | null; loadedAt: number | null; historyFrom?: number }
 export interface HistValue { usd: number | null; eur: number | null }
 export interface Toast { id: number; title: string; body?: string; kind?: 'ok' | 'info' | 'error' }
 interface Settings { theme: 'dark' | 'light'; currency: Currency; lang: Lang; hideSmall: boolean; hideSpam: boolean; notice: boolean }
@@ -187,7 +186,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return { ok, fail }
   }, [])
 
-  const mergeMoves = (key: string, moves: Move[], cursor: unknown | null, first: boolean, historyFrom?: number, sig?: string) => {
+  const mergeMoves = (key: string, moves: Move[], cursor: unknown | null, first: boolean, historyFrom?: number) => {
     {
       const s = R.current.msrc
       const prev = s[key]
@@ -196,26 +195,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const merged = [...map.values()].sort((a, b) => b.ts - a.ts).slice(0, MAX_MOVES_PER_SOURCE)
       // En la primera página se conserva el cursor de páginas antiguas ya cargadas.
       const keepCursor = first && prev?.loadedAt
-      const next: MoveSource = { moves: merged, cursor: keepCursor ? prev.cursor : cursor, done: keepCursor ? prev.done : cursor == null, error: null, loadedAt: Date.now(), historyFrom: historyFrom ?? prev?.historyFrom, sig: sig ?? prev?.sig }
+      const next: MoveSource = { moves: merged, cursor: keepCursor ? prev.cursor : cursor, done: keepCursor ? prev.done : cursor == null, error: null, loadedAt: Date.now(), historyFrom: historyFrom ?? prev?.historyFrom }
       const n = { ...s, [key]: next }; R.current.msrc = n; setMsrc(n)
     }
   }
-  const THRIFTY = new Set<ChainId>(['bsc'])
   const fetchFirstMoves = useCallback(async (list: { key: string; chain: ChainId; address: string }[]) => {
     const hl = list.filter(x => CHAINS[x.chain].history && SOURCES[x.chain].moves)
     await pool(hl, 3, async ({ key, chain, address }) => {
-      // Redes cuyo historial gasta cuota (BNB Chain vía NodeReal): solo se piden los movimientos
-      // si el saldo ha cambiado desde la última vez, o si hace más de 6 horas.
-      let sig: string | undefined
-      if (THRIFTY.has(chain)) {
-        const snap = R.current.snaps[key]
-        if (snap?.holdings && !snap.error) {
-          sig = snap.holdings.map(h => `${h.contract ?? '-'}:${h.amount}`).sort().join('|')
-          const prev = R.current.msrc[key]
-          if (prev?.loadedAt && !prev.error && prev.sig === sig && Date.now() - prev.loadedAt < 6 * 3600e3) return
-        }
-      }
-      try { const p = await SOURCES[chain].moves!(address, null); mergeMoves(key, p.moves, p.cursor, true, p.historyFrom, sig) }
+      try { const p = await SOURCES[chain].moves!(address, null); mergeMoves(key, p.moves, p.cursor, true, p.historyFrom) }
       catch (e) { const s = R.current.msrc; const prev = s[key]; const n = { ...s, [key]: { moves: prev?.moves ?? [], cursor: prev?.cursor ?? null, done: prev?.done ?? false, error: errText(e), loadedAt: prev?.loadedAt ?? null, historyFrom: prev?.historyFrom } }; R.current.msrc = n; setMsrc(n) }
     })
   }, [])
