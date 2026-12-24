@@ -21,6 +21,17 @@ const HEX = /^0x[0-9a-fA-F]{1,16}$/;
 const PARAM_KEYS = new Set(['category', 'fromBlock', 'toBlock', 'fromAddress', 'toAddress', 'contractAddresses', 'order', 'maxCount', 'pageKey', 'excludeZeroValue', 'withMetadata', 'pageSize', 'pageToken']);
 const hits = new Map();
 
+/** Acepta la clave tal cual o la dirección completa (https://bsc-mainnet.nodereal.io/v1/CLAVE), sin espacios. */
+function cleanKey(k) {
+  let s = String(k || '').trim();
+  const i = s.indexOf('/v1/');
+  if (i >= 0) s = s.slice(i + 4);
+  return s.replace(/[^0-9a-zA-Z]/g, '');
+}
+async function upstream(key, body) {
+  return fetch(UPSTREAM + key, { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'rtw-bsc/1.0' }, body });
+}
+
 async function sha(text) {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -51,10 +62,22 @@ export default {
     const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-    if (req.method === 'GET') return json({ ok: true, service: 'rtw-bsc', key: env.NODEREAL_KEY ? 'configurada' : 'FALTA NODEREAL_KEY' });
+    const KEY = cleanKey(env.NODEREAL_KEY);
+    if (req.method === 'GET') {
+      // Comprobación: abre la dirección del Worker en el navegador (no muestra la clave).
+      let nodereal = 'sin probar';
+      if (KEY) {
+        try {
+          const t = await upstream(KEY, JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }));
+          const txt = await t.text();
+          nodereal = t.ok && txt.includes('"result"') ? 'OK' : 'ERROR ' + t.status + ' (revisa la clave)';
+        } catch { nodereal = 'sin conexión'; }
+      }
+      return json({ ok: true, service: 'rtw-bsc', key: KEY ? 'configurada (' + KEY.length + ' caracteres)' : 'FALTA NODEREAL_KEY', nodereal });
+    }
     if (req.method !== 'POST') return json({ error: 'method' }, 405);
     if (!ok) return json({ error: 'origin not allowed' }, 403);
-    if (!env.NODEREAL_KEY) return json({ error: 'missing NODEREAL_KEY' }, 500);
+    if (!KEY) return json({ error: 'missing NODEREAL_KEY' }, 500);
 
     const ip = req.headers.get('CF-Connecting-IP') || '?';
     const now = Date.now();
@@ -85,11 +108,11 @@ export default {
 
     let r;
     try {
-      r = await fetch(UPSTREAM + env.NODEREAL_KEY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: clean });
+      r = await upstream(KEY, clean);
     } catch {
       return json({ error: 'upstream unreachable' }, 502);
     }
-    const text = (await r.text()).split(env.NODEREAL_KEY).join('***');
+    const text = (await r.text()).split(KEY).join('***');
     if (r.ok && !/"error"\s*:/.test(text)) ctx.waitUntil(cache.put(cacheKey, new Response(text, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=' + ttl } })));
     return new Response(text, { status: r.status, headers: { ...cors, 'Content-Type': 'application/json', 'X-Cache': 'MISS' } });
   },
