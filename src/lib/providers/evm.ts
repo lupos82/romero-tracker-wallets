@@ -167,8 +167,47 @@ function withFallback(main: ChainSource, backup: ChainSource): ChainSource {
   return { ...main, async balances(address) { try { return await main.balances(address) } catch { return backup.balances(address) } } }
 }
 
+// ---------------------------------------------------------------------------
+// BNB Chain: historial con NodeReal (MegaNode, plan gratuito) a través de nuestro
+// intermediario en Cloudflare (workers/bsc/worker.js), que guarda la clave. Público, sin clave en la app.
+// ---------------------------------------------------------------------------
+export const BSC_PROXY = 'https://rtw-bsc.vrarp82.workers.dev'
+type NrCursor = { in: string | null; out: string | null }
+function nodereal(): ChainSource['moves'] {
+  const nat = CHAINS.bsc.native
+  return async (address, cursor) => {
+    const c = (cursor as NrCursor | null) ?? { in: '', out: '' }
+    const me = lc(address)
+    const page = async (dir: 'in' | 'out', key: string | null) => {
+      if (key === null) return null
+      const params: Record<string, unknown> = { [dir === 'in' ? 'toAddress' : 'fromAddress']: address, category: ['20', 'external'], order: 'desc', maxCount: '0x64' }
+      if (key) params.pageKey = key
+      const r = await postJson<any>(BSC_PROXY, { method: 'nr_getAssetTransfers', params: [params] })
+      if (r?.error) throw new Error(typeof r.error === 'string' ? r.error : r.error.message || 'nodereal')
+      return r?.result ?? { transfers: [], pageKey: '' }
+    }
+    const [a, b] = await Promise.all([page('in', c.in), page('out', c.out)])
+    const moves: Move[] = []; const seen = new Set<string>()
+    for (const t of [...(a?.transfers ?? []), ...(b?.transfers ?? [])]) {
+      const native = t.category === 'external' || !t.contractAddress
+      let raw = 0n
+      try { raw = BigInt(t.value || '0x0') } catch { /* valor raro */ }
+      if (raw === 0n) continue
+      const from = lc(t.from); const to = lc(t.to)
+      if (from !== me && to !== me) continue
+      const dec = native ? nat.decimals : Number(t.decimal ?? 18)
+      const id = native ? `bsc:${t.hash}:native` : `bsc:${t.hash}:${t.logIndex ?? 0}`
+      const dir: 'in' | 'out' = to === me ? 'in' : 'out'
+      const key = id + dir; if (seen.has(key)) continue; seen.add(key)
+      moves.push({ id, chain: 'bsc', address, hash: t.hash, ts: Number(t.blockTimeStamp ?? t.blockTimestamp ?? 0) * 1000, dir, contract: native ? null : lc(t.contractAddress), symbol: native ? nat.symbol : t.asset || '?', name: native ? nat.name : t.name || t.asset || 'Token', decimals: dec, amount: fromRaw(raw, dec), from: t.from ?? '', to: t.to ?? '', status: t.receiptsStatus === 0 ? 'failed' : 'ok' })
+    }
+    const next: NrCursor = { in: a && a.pageKey ? a.pageKey : null, out: b && b.pageKey ? b.pageKey : null }
+    return { moves, cursor: next.in || next.out ? next : null }
+  }
+}
+
 export const EVM_SOURCES: Record<string, ChainSource> = {
   ethereum: routescan('ethereum', 1), polygon: blockscout('polygon'), arbitrum: blockscout('arbitrum'), optimism: blockscout('optimism'),
-  avalanche: routescan('avalanche', 43114), bsc: rpcSource('bsc'), base: withFallback(blockscout('base'), rpcSource('base')),
+  avalanche: routescan('avalanche', 43114), bsc: { ...rpcSource('bsc'), moves: nodereal() }, base: withFallback(blockscout('base'), rpcSource('base')),
 }
 export type { MovePage }

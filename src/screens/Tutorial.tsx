@@ -239,7 +239,7 @@ function topics(L: L): Topic[] {
       intro: L('Respuestas a las dudas más comunes y limitaciones de los servicios gratuitos.', 'Answers to common questions and limits of the free services.'),
       blocks: [
         { kind: 'list', title: L('¿Por qué no veo…?', 'Why can’t I see…?'), items: [
-          L('Movimientos en BNB Chain o XDC: no hay un servicio gratuito sin registro que los ofrezca. En BNB Chain se ven la moneda principal y los tokens más habituales; en XDC, la moneda principal.', 'Activity on BNB Chain or XDC: no free service without sign-up offers it. BNB Chain shows the main coin and the most common tokens; XDC shows the main coin.'),
+          L('Movimientos en XDC: no hay un servicio gratuito que los ofrezca; solo se ve la moneda principal. En BNB Chain se ven los movimientos, pero el saldo solo incluye la moneda principal y los tokens más habituales.', 'Activity on XDC: no free service offers it; only the main coin is shown. On BNB Chain activity is shown, but the balance only includes the main coin and the most common tokens.'),
           L('XRP: el saldo incluye la reserva mínima que exige la red (unos pocos XRP que no se pueden enviar).', 'XRP: the balance includes the minimum reserve required by the network (a few XRP that cannot be sent).'),
           L('Movimientos antiguos de Solana: el servicio gratuito solo guarda los últimos 2-3 días. Los saldos sí son completos.', 'Older Solana activity: the free service only keeps the last 2-3 days. Balances are complete.'),
           L('Todo mi Bitcoin: añade todas las direcciones de tu wallet a la misma wallet.', 'All my Bitcoin: add all your wallet’s addresses to the same wallet.'),
