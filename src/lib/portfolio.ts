@@ -13,7 +13,13 @@ export interface Row { family: string; asset: AssetInfo; amount: number; usd: nu
  * Movimiento con su wallet y, si los tiene, el comentario y la etiqueta del usuario.
  * tagAuto = la etiqueta la hemos puesto nosotros (la otra dirección también es tuya).
  */
-export type WMove = Move & { walletId: string; note?: string; tag?: TagId; tagAuto?: boolean }
+export type WMove = Move & { walletId: string; note?: string; tag?: TagId; tagAuto?: boolean; poison?: boolean }
+
+/** Dirección que imita a otra (mismo principio y mismo final, distinta en medio): típica estafa de «envenenamiento». */
+export function looksLike(a: string, b: string) {
+  const x = a.toLowerCase().replace(/^0x/, ''), y = b.toLowerCase().replace(/^0x/, '')
+  return x !== y && x.length === y.length && x.length >= 20 && x.slice(0, 3) === y.slice(0, 3) && x.slice(-4) === y.slice(-4)
+}
 
 /** Activo sin precio fiable en DefiLlama = posible spam (solo tokens; la moneda nativa nunca). */
 export function useAssetInfo() {
@@ -88,13 +94,15 @@ export function useMoves(walletId?: string) {
     const tags = new Map(wallets.map(w => [w.id, w.tags ?? {}]))
     // Direcciones propias (de todas las wallets) para reconocer traspasos entre ellas.
     const own = new Set(wallets.flatMap(w => w.addresses.map(a => a.address.toLowerCase())))
+    const ownList = [...own]
     for (const s of sourcesOf(wallets.filter(w => !walletId || w.id === walletId))) {
       for (const m of msrc[s.key]?.moves ?? []) {
         const id = s.walletId + m.id; if (seen.has(id)) continue; seen.add(id)
         const saved = tags.get(s.walletId)?.[m.id]
         const other = (m.dir === 'in' ? m.from : m.to) ?? ''
         const auto = !saved && !!other && own.has(other.toLowerCase())
-        out.push({ ...m, walletId: s.walletId, note: notes.get(s.walletId)?.[m.id], tag: saved && saved !== 'none' ? saved : auto ? 'traspaso' : undefined, tagAuto: auto || undefined })
+        const poison = !!other && !own.has(other.toLowerCase()) && ownList.some(o => looksLike(o, other))
+        out.push({ ...m, walletId: s.walletId, note: notes.get(s.walletId)?.[m.id], tag: saved && saved !== 'none' ? saved : auto ? 'traspaso' : undefined, tagAuto: auto || undefined, poison: poison || undefined })
       }
     }
     return out.sort((a, b) => b.ts - a.ts)
@@ -126,7 +134,7 @@ export function useMoveVisible() {
   const info = useAssetInfo()
   return (m: Move, opts?: { spam?: boolean; small?: boolean }) => {
     const hs = opts?.spam ?? hideSpam, hsm = opts?.small ?? hideSmall
-    if (hs && info(m).spam) return false
+    if (hs && (info(m).spam || (m as WMove).poison)) return false
     if (hsm) {
       if (!/[1-9]/.test(m.amount)) return false
       const h = hist[m.id]; const v = histIn(h, m.ts) ?? h?.usd

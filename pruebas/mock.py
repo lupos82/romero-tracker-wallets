@@ -28,6 +28,9 @@ def handle(url, method, body):
         if (prm.get('toAddress') or '').lower() == BSC_ADDR and not prm.get('pageKey'):
             tr = [{'category': '20', 'asset': 'USDT', 'name': 'Tether USD', 'decimal': '18', 'contractAddress': USDT_BSC, 'from': '0x9c620bd9d3808b0ab410d854aa488d6e3e048ff5', 'to': BSC_ADDR,
                    'hash': '0xc0da88da659384b12c4bff974f0e598c2a719694519388d562eca5d260968a24', 'logIndex': 182, 'blockTimeStamp': NOW - 7200, 'receiptsStatus': 1, 'value': hex(1000 * 10**18)}]
+        if (prm.get('fromAddress') or '').lower() == BSC_ADDR and not prm.get('pageKey'):
+            tr = [{'category': '20', 'asset': 'US\u216eT', 'name': 'US\u216eT', 'decimal': '18', 'contractAddress': '0xe516428bf2635052a434ef94b07dca25e2131f4c', 'from': BSC_ADDR, 'to': '0x555aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa5555',
+                   'hash': '0x' + 'ab' * 32, 'logIndex': 3, 'blockTimeStamp': NOW - 3600, 'receiptsStatus': 1, 'value': hex(480 * 10**18)}]
         return {'jsonrpc': '2.0', 'id': 1, 'result': {'transfers': tr, 'pageKey': ''}}
     if h == 'api.coinbase.com' and p == '/v2/exchange-rates':
         return {'data': {'currency': 'USD', 'rates': {'EUR': '0.9', 'GBP': '0.8', 'JPY': '150.0', 'USD': '1.0'}}}

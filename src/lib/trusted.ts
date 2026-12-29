@@ -52,7 +52,18 @@ const OFFICIAL: Partial<Record<ChainId, Record<string, string[]>>> = {
 /** Nombres que se suplantan en cualquier red (si el contrato no es oficial, es falso). */
 const PROTECTED = new Set(['QNT', 'SHX', 'HYPE', 'XRP', 'XLM', 'ICP', 'XPR', 'XDC', 'QUBIC', 'RLUSD', 'USDT', 'USDT0', 'USDC', 'USDCE', 'USDBC', 'DAI', 'EURC', 'PYUSD', 'USDE', 'USDD', 'BUSD', 'FDUSD', 'TUSD', 'WETH', 'WETHE', 'ETH', 'WBTC', 'BTC', 'BTCB', 'CBBTC', 'BNB', 'WBNB', 'SOL', 'WSOL', 'TRX', 'WTRX', 'POL', 'MATIC', 'WPOL', 'AVAX', 'WAVAX', 'ARB', 'OP', 'LINK', 'UNI', 'STETH', 'USDTE', 'USDCE'])
 
-const norm = (s: string) => (s || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+// Letras que imitan a otras (cirílico, griego, ₮…). NFKC ya convierte números romanos (Ⅾ→D) y letras de ancho completo.
+const LOOKALIKE: Record<string, string> = {
+  А: 'A', В: 'B', С: 'C', Е: 'E', Н: 'H', І: 'I', Ј: 'J', К: 'K', М: 'M', О: 'O', Р: 'P', Ѕ: 'S', Т: 'T', Х: 'X', У: 'Y', Ү: 'Y',
+  а: 'A', в: 'B', с: 'C', е: 'E', і: 'I', ј: 'J', к: 'K', м: 'M', о: 'O', р: 'P', ѕ: 'S', т: 'T', х: 'X', у: 'Y',
+  Α: 'A', Β: 'B', Ε: 'E', Ζ: 'Z', Η: 'H', Ι: 'I', Κ: 'K', Μ: 'M', Ν: 'N', Ο: 'O', Ρ: 'P', Τ: 'T', Υ: 'Y', Χ: 'X',
+  ο: 'O', ν: 'V', τ: 'T', υ: 'U', ι: 'I', κ: 'K', '₮': 'T', '＄': 'S', '$': 'S', Ꭰ: 'D', Ꮯ: 'C', Ꭲ: 'T', ᑌ: 'U', ᗪ: 'D', Ｕ: 'U',
+}
+/** Símbolo «limpio»: sin espacios invisibles y con las letras imitadas convertidas a su letra normal. */
+export const deconfuse = (s: string) => [...(s || '').normalize('NFKC').replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')].map(ch => LOOKALIKE[ch] ?? ch).join('')
+const norm = (s: string) => deconfuse(s).toUpperCase().replace(/[^A-Z0-9]/g, '')
+/** Mezcla letras normales con letras de otros alfabetos (truco típico de los tokens falsos). */
+const mixedScript = (s: string) => /[A-Za-z]/.test(s) && /[^\x00-\x7F]/.test([...(s || '')].filter(ch => /\p{L}/u.test(ch)).join(''))
 
 export type Trust = 'official' | 'impostor' | 'unknown'
 export function trustOf(chain: ChainId, contract: string | null, symbol: string): Trust {
@@ -63,6 +74,6 @@ export function trustOf(chain: ChainId, contract: string | null, symbol: string)
   const c = evm ? contract.toLowerCase() : contract
   if (Object.values(list).some(arr => arr.includes(c))) return 'official'
   // Nombre de un activo conocido desde un contrato que no es el oficial: imitación.
-  if (PROTECTED.has(sym) || /(USDT|USDC|TETHER|CIRCLE)/.test(sym) || /https?|WWW|\.COM|\.IO|CLAIM|REWARD|VISIT|AIRDROP/i.test(symbol)) return 'impostor'
+  if (PROTECTED.has(sym) || /(USDT|USDC|TETHER|CIRCLE)/.test(sym) || /https?|WWW|\.COM|\.IO|CLAIM|REWARD|VISIT|AIRDROP/i.test(symbol) || mixedScript(symbol)) return 'impostor'
   return 'unknown'
 }

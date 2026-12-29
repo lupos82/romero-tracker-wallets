@@ -314,6 +314,10 @@ with sync_playwright() as p:
     mt = q.inner_text('main')
     ok('USDT' in mt and '1.000' in mt and 'BNB Chain' in mt, 'movimiento de USDT en BNB Chain visible')
     ok('Sin historial disponible en BNB Chain' not in mt, 'BNB Chain ya no aparece como «sin historial»')
+    ok('480' not in mt, 'token falso «USⅮT» enviado a dirección imitada: oculto')
+    q.get_by_role('button', name='mostrar').first.click(); q.wait_for_timeout(400)
+    mt2 = q.inner_text('main')
+    ok('480' in mt2 and 'Dirección imitada' in mt2, 'al mostrar los ocultos sale marcado como «Dirección imitada»')
     bc.close()
 
     # Varias cuentas en el mismo dispositivo y botón «Cambiar cuenta»
